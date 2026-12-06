@@ -1,0 +1,1482 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Этикетки — Адреса и Своя раскладка</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiBmaWxsPSIjZmZmIi8+PHBhdGggZmlsbD0iIzAwMCIgZD0iTTIgMmg5djlIMnptMiAyaDV2NUg0em0xMy0yaDl2OWgtOXptMiAyaDV2NWgtNXpNMiAyMWg5djlIMnptMiAyaDV2NUg0em0xMy0yaDN2M2gtM3ptNSAwaDN2M2gtM3ptLTV2NWgzdjNoLTN6bTUgMGgzdjNoLTN6bS0xMC01aDN2M2gtM3ptMiAyaDN2M2gtM3ptMi0yaDN2M2gtM3oiLz48L3N2Zz4=">
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{
+    --bg:#eef1f5; --card:#fff; --line:#e3e7ec; --muted:#8a94a0;
+    --txt:#1a1f26; --accent:#007bff; --ok:#28a745; --danger:#dc3545;
+    --radius:10px; --shadow:0 2px 8px rgba(0,0,0,.08);
+  }
+  body{
+    font-family:Arial,Helvetica,sans-serif;
+    background:var(--bg); color:var(--txt); min-height:100vh;
+    padding:16px; display:flex; flex-direction:column; align-items:center; gap:14px;
+    font-size:14px;
+  }
+  .wrap{width:100%; max-width:720px; display:flex; flex-direction:column; gap:14px}
+  .card{
+    background:var(--card); border-radius:var(--radius); padding:16px;
+    box-shadow:var(--shadow); display:flex; flex-direction:column; gap:12px;
+  }
+  .card h3{
+    font-size:12px; color:var(--muted); text-transform:uppercase;
+    letter-spacing:.05em; font-weight:700;
+  }
+  .head{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+  .tabs{display:flex; gap:4px; background:#eef1f5; padding:3px; border-radius:8px}
+  .tab{
+    padding:7px 14px; font-size:13px; font-weight:600; border:none;
+    background:transparent; color:#5a6268; border-radius:6px; cursor:pointer;
+    transition:.15s;
+  }
+  .tab.active{background:#fff; color:var(--txt); box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .spacer{flex:1}
+  .icon-btn{
+    width:36px; height:36px; padding:0; border:none; border-radius:8px;
+    background:#f1f3f6; color:#333; font-size:16px; cursor:pointer;
+    display:inline-flex; align-items:center; justify-content:center;
+    transition:.15s;
+  }
+  .icon-btn:hover{background:#e2e6ec}
+  input[type=text],input[type=number],select,textarea{
+    width:100%; padding:8px 10px; font-size:14px; border:1px solid #ccd2da;
+    border-radius:6px; background:#fff; font-family:inherit; color:inherit;
+    transition:border-color .15s;
+  }
+  input:focus,select:focus,textarea:focus{outline:none; border-color:var(--accent)}
+  label.field{display:flex; flex-direction:column; gap:5px; font-size:12px; font-weight:600; color:#5a6268}
+  .row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+  .row>*{flex:1; min-width:0}
+  .row>button{flex:0 0 auto}
+  .btn{
+    padding:9px 14px; font-size:13px; font-weight:700; border:none;
+    border-radius:6px; cursor:pointer; transition:.15s;
+    display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  }
+  .btn:disabled{opacity:.5; cursor:not-allowed}
+  .btn-primary{background:var(--accent); color:#fff}
+  .btn-primary:hover{background:#0056b3}
+  .btn-ok{background:var(--ok); color:#fff}
+  .btn-ok:hover{background:#218838}
+  .btn-ghost{background:#f1f3f6; color:#333}
+  .btn-ghost:hover{background:#e2e6ec}
+  .btn-danger{background:var(--danger); color:#fff}
+  .btn-danger:hover{background:#c82333}
+  .btn-block{width:100%}
+  .search-row{position:relative}
+  .search-row input{font-size:16px; padding:12px 40px 12px 12px; font-weight:600}
+  .search-row .clear{
+    position:absolute; right:6px; top:50%; transform:translateY(-50%);
+    width:28px; height:28px; border:none; border-radius:6px;
+    background:#eef1f5; color:#666; cursor:pointer; font-size:14px;
+  }
+  .search-row .clear:hover{background:#e2e6ec}
+  .results-list{
+    display:none; flex-direction:column; gap:4px; max-height:180px; overflow:auto;
+    border:1px solid var(--line); border-radius:8px; padding:4px; background:#f9fbfd;
+  }
+  .results-list.show{display:flex}
+  .results-list .hit{
+    display:flex; align-items:center; gap:10px; padding:8px 10px;
+    border-radius:6px; cursor:pointer; font-size:13px; background:#fff;
+    border:1px solid transparent;
+  }
+  .results-list .hit:hover{background:#eef4ff; border-color:#cfe0ff}
+  .results-list .hit .name{font-weight:700; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .results-list .hit .code{font-family:Consolas,monospace; color:var(--accent); font-weight:700}
+  .results-list .empty{padding:10px; color:#aab; font-size:13px; text-align:center}
+  .search-info{font-size:12px; color:var(--muted)}
+  .file-info{font-size:12px; color:var(--muted); display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+  .file-info .dot{width:8px; height:8px; border-radius:50%; background:#c0c7d0; display:inline-block}
+  .file-info .dot.ok{background:var(--ok)}
+  .file-info .dot.err{background:var(--danger)}
+  .label{
+    position:relative; background:#fff; border:1px dashed #b9c0c9;
+    overflow:hidden; touch-action:none; user-select:none; margin:0 auto;
+  }
+  .label .hint{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    color:#b0b7c0; font-size:12px; text-align:center; padding:8px;
+    pointer-events:none; line-height:1.4;
+  }
+  .draggable{
+    position:absolute; cursor:grab; user-select:none;
+    touch-action:none; outline:1px dashed transparent;
+  }
+  .draggable:active{cursor:grabbing}
+  .draggable:hover{outline-color:#7aa7ff}
+  .draggable.active{outline:1px solid var(--accent)}
+  .draggable .handle{
+    position:absolute; right:-6px; bottom:-6px; width:12px; height:12px;
+    background:var(--accent); border:2px solid #fff; border-radius:50%;
+    cursor:nwse-resize; display:none; box-shadow:0 0 0 1px var(--accent);
+  }
+  .draggable.active .handle{display:block}
+  .draggable svg{display:block; width:100%; height:100%; pointer-events:none}
+  .draggable .text{
+    width:100%; height:100%; display:flex; align-items:center; justify-content:center;
+    text-align:center; line-height:1.05; word-break:break-all; overflow:hidden;
+    font-family:Arial,sans-serif; pointer-events:none;
+    border-radius:2px;
+  }
+  .draggable .text.is-white,
+  .draggable .text.is-white *{
+    mix-blend-mode: screen;
+  }
+  .draggable img{display:block; width:100%; height:100%; object-fit:contain; pointer-events:none;}
+  .draggable.photo:hover{ outline-color:#ff9800 }
+  .draggable.photo.active{ outline-color:var(--accent) }
+  .overlay{
+    position:fixed; inset:0; background:rgba(15,20,30,.5); display:none;
+    align-items:center; justify-content:center; z-index:1000; padding:16px;
+  }
+  .overlay.show{display:flex}
+  .modal{
+    background:#fff; border-radius:12px; width:100%; max-width:560px;
+    max-height:92vh; overflow:auto; box-shadow:0 20px 60px rgba(0,0,0,.25);
+    display:flex; flex-direction:column;
+  }
+  .modal-head{
+    padding:14px 18px; border-bottom:1px solid var(--line);
+    display:flex; align-items:center; justify-content:space-between;
+    position:sticky; top:0; background:#fff; z-index:1;
+  }
+  .modal-head h3{font-size:16px; font-weight:700}
+  .modal-body{padding:16px 18px; display:flex; flex-direction:column; gap:14px}
+  .modal-foot{
+    padding:12px 18px; border-top:1px solid var(--line);
+    display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;
+    position:sticky; bottom:0; background:#fff;
+  }
+  .section-label{
+    font-size:12px; text-transform:uppercase; color:var(--muted);
+    font-weight:700; letter-spacing:.05em; margin-top:4px;
+  }
+  .hint{font-size:12px; color:#777; line-height:1.5}
+  code{background:#eef1f5; padding:1px 5px; border-radius:4px; font-size:12px; font-family:Consolas,monospace}
+  .ctx{
+    position:fixed; background:#fff; border-radius:8px;
+    box-shadow:0 8px 24px rgba(0,0,0,.18); border:1px solid var(--line);
+    padding:5px; min-width:220px; z-index:2000; display:none;
+  }
+  .ctx.show{display:block}
+  .ctx .item{
+    padding:8px 12px; font-size:13px; border-radius:5px; cursor:pointer;
+    display:flex; align-items:center; gap:8px;
+  }
+  .ctx .item:hover{background:#eef4ff}
+  .ctx .item.disabled{color:#c0c7d0; cursor:not-allowed}
+  .ctx .item.disabled:hover{background:transparent}
+  .ctx .title{font-size:11px; text-transform:uppercase; color:var(--muted); font-weight:700; padding:6px 12px 2px}
+  .ctx .sep{height:1px; background:var(--line); margin:4px 0}
+  .ctx .colors{display:flex; gap:6px; padding:4px 12px 6px; flex-wrap:wrap}
+  .ctx .swatch{
+    width:22px; height:22px; border-radius:6px; border:1px solid var(--line);
+    cursor:pointer;
+  }
+  .ctx .swatch:hover{border-color:var(--accent)}
+  .ctx .swatch.active{box-shadow:0 0 0 2px var(--accent)}
+  .batch-preview{
+    background:#f9fbfd; border:1px solid var(--line); border-radius:8px;
+    padding:10px; max-height:200px; overflow:auto; font-size:13px;
+    display:none; flex-direction:column; gap:3px;
+  }
+  .batch-preview.show{display:flex}
+  .batch-preview .bp-item{
+    display:flex; align-items:center; gap:8px; padding:3px 6px;
+    border-radius:4px; background:#fff; border:1px solid transparent;
+  }
+  .batch-preview .bp-item .idx{color:#aab; font-size:11px; min-width:22px; text-align:right}
+  .batch-preview .bp-item .code{font-family:Consolas,monospace; font-weight:700; color:var(--accent); flex:1}
+  .batch-preview .bp-item .nm{color:#666; font-size:12px}
+  .batch-preview .bp-more{font-size:11px; color:#aab; text-align:center; padding:2px}
+  #printArea{display:none}
+  @page{margin:0}
+  @media print{
+    html,body{background:#fff; padding:0; margin:0; display:block}
+    .wrap,.overlay,.ctx,.no-print{display:none !important}
+    #printArea{display:block !important}
+    .label{border:none !important; page-break-after:always; margin:0 auto}
+    .label .hint{display:none !important}
+    .draggable{outline:none !important}
+    .handle{display:none !important}
+    *{
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .draggable .text.is-white,
+    .draggable .text.is-white *{
+      mix-blend-mode: screen !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="card" style="padding:10px 12px;">
+    <div class="head">
+      <div class="tabs">
+        <button class="tab active" data-mode="address">Адреса</button>
+        <button class="tab" data-mode="custom">Своя раскладка</button>
+      </div>
+      <div class="spacer"></div>
+      <button class="icon-btn" id="settingsBtn" title="Настройки">⚙️</button>
+    </div>
+  </div>
+
+  <!-- ==================== РЕЖИМ «АДРЕСА» ==================== -->
+  <div class="card" id="modeAddress">
+    <h3>Поиск адреса / пакетная печать</h3>
+    <div class="search-row">
+      <input type="text" id="searchInput" placeholder="адрес:код, адрес, шаблон: A2-43-%% или YS%%" autocomplete="off">
+      <button class="clear" id="searchClear" title="Очистить">✕</button>
+    </div>
+    <div class="file-info" id="fileInfo"></div>
+    <div class="search-info" id="searchInfo"></div>
+    <div class="results-list" id="resultsList"></div>
+
+    <div class="hint">
+      <b>%%</b> или <b>*</b> — любой набор символов (ищет и по адресу, и по коду).<br>
+      <b>a..b</b> — диапазон по коду.<br>
+      Несколько шаблонов — через запятую: <code>A2-43-%% , B3-1-%%</code>.<br>
+      Обычный текст (без <code>%%</code>, <code>*</code>, <code>..</code>, запятой) — поиск одной позиции.
+    </div>
+
+    <div class="batch-preview" id="batchPreview"></div>
+
+    <!-- Канвас адресной этикетки: двигается мышью, ПКМ — всё управление -->
+    <div id="addrCanvas"></div>
+
+    <div class="row">
+      <button class="btn btn-primary" id="printShkBtn" style="flex:1">🖨 Печать одной</button>
+      <button class="btn btn-ok" id="printBatchBtn" style="flex:1">🖨🖨 Печать по шаблону</button>
+    </div>
+    <div class="hint" style="text-align:center">
+      ПКМ по этикетке — добавить/удалить/цвет/шрифт. Тяните блоки мышью, угол — размер.<br>
+      Один шаблон адресной этикетки применяется ко всей пачке.
+    </div>
+  </div>
+
+  <!-- ==================== РЕЖИМ «СВОЯ РАСКЛАДКА» ==================== -->
+  <div class="card" id="modeCustom" style="display:none">
+    <h3>Своя раскладка (всё, что не адреса)</h3>
+    <div id="labelContainer"></div>
+    <div class="hint" style="text-align:center;">
+      ПКМ по этикетке — блоки: добавить/удалить/цвет/шрифт/фото.<br>
+      Тяните мышью, угол — размер. <b>Ctrl+V</b> — вставить фото. <b>Delete</b> — удалить фото.
+    </div>
+    <button class="btn btn-primary btn-block" id="printLabelBtn">🖨 Печать этикетки</button>
+  </div>
+</div>
+
+<!-- ==================== НАСТРОЙКИ (без размеров и цветов) ==================== -->
+<div class="overlay" id="settingsModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Настройки</h3>
+      <button class="icon-btn" id="settingsClose">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="section-label">Позиция (раскладка)</div>
+      <div class="row">
+        <select id="positionSelect"></select>
+        <button class="btn btn-ghost" id="newPosBtn" title="Создать новую">＋</button>
+        <button class="btn btn-ghost" id="renamePosBtn" title="Переименовать">✎</button>
+        <button class="btn btn-danger" id="delPosBtn" title="Удалить">🗑</button>
+      </div>
+
+      <div class="section-label">Справочник адресов (адрес:код)</div>
+      <div class="hint">Формат: <code>Адрес:Код</code>, по одной в строке. Можно добавлять прямо с канваса через ПКМ.</div>
+      <textarea id="cellsText" rows="6" placeholder="A1-01-02:000304&#10;B10-15:000288"></textarea>
+      <div class="row">
+        <button class="btn btn-ghost" id="cellsApply">Применить</button>
+        <button class="btn btn-ghost" id="cellsImport">⬆ Импорт .txt</button>
+        <input type="file" id="cellsFile" accept=".txt" style="display:none">
+      </div>
+      <div class="hint" id="cellsCount">Адресов: 0</div>
+
+      <div class="section-label">Формат ШК (для адресной этикетки)</div>
+      <select id="shkFormat">
+        <option value="CODE128">CODE128</option>
+        <option value="EAN13">EAN13</option>
+        <option value="EAN8">EAN8</option>
+        <option value="UPC">UPC</option>
+        <option value="CODE39">CODE39</option>
+        <option value="ITF14">ITF14</option>
+        <option value="QR">QR</option>
+      </select>
+
+      <div class="section-label">Один файл: labels.json</div>
+      <div class="hint">Скачивает <code>labels.json</code> со всеми позициями, адресами и раскладками. При открытии через <code>file://</code> автозагрузка запрещена (CORS) — используйте кнопку ниже.</div>
+      <div class="row">
+        <button class="btn btn-primary" id="saveAllBtn">💾 Скачать labels.json</button>
+        <button class="btn btn-ghost" id="loadJsonBtn">⬆ Загрузить labels.json</button>
+        <input type="file" id="loadJsonFile" accept=".json" style="display:none">
+      </div>
+      <div class="row">
+        <button class="btn btn-ghost" id="resetBtn">Сбросить раскладку</button>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" id="settingsClose2">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<div id="printArea"></div>
+<div class="ctx" id="ctxMenu"></div>
+
+<script>
+(function(){
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const mmToPx = mm => mm * 3.7795275591;
+  const clamp  = (v,min,max) => Math.max(min, Math.min(max, v));
+  const esc    = s => String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  const uid    = () => 'p_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,7);
+  const isWhite = c => String(c||'').toLowerCase() === '#ffffff' || String(c||'').toLowerCase() === '#fff';
+
+  const setCookie = (n,v,d=365) => {
+    const dt=new Date(); dt.setTime(dt.getTime()+d*864e5);
+    document.cookie = n+'='+encodeURIComponent(v)+';expires='+dt.toUTCString()+';path=/;SameSite=Lax';
+  };
+  const getCookie = n => { const m=document.cookie.match(new RegExp('(^| )'+n+'=([^;]+)')); return m?decodeURIComponent(m[2]):null; };
+  const getJSON = (n,def) => { const r=getCookie(n); if(!r) return def; try{return JSON.parse(r)}catch(e){return def} };
+  const setJSON = (n,o) => setCookie(n, JSON.stringify(o));
+
+  /* ===================== ЯЧЕЙКИ ===================== */
+  let cells = getJSON('label_cells', []);
+  if(!Array.isArray(cells)) cells = [];
+
+  const cellsText = $('cellsText');
+  const cellsCount = $('cellsCount');
+  const fileInfo = $('fileInfo');
+
+  function parseCells(t){
+    const out=[];
+    (t||'').split(/\r?\n/).forEach(line=>{
+      const s=line.trim(); if(!s) return;
+      const i=s.indexOf(':'); if(i===-1) return;
+      const n=s.slice(0,i).trim(), c=s.slice(i+1).trim();
+      if(n && c) out.push({name:n, code:c});
+    });
+    return out;
+  }
+  const cellsToText = l => l.map(c => c.name+':'+c.code).join('\n');
+  function saveCells(){ setJSON('label_cells', cells); cellsCount.textContent='Адресов: '+cells.length; }
+  function loadCellsToText(){ cellsText.value = cellsToText(cells); cellsCount.textContent='Адресов: '+cells.length; }
+  function setFileInfo(text, status){
+    const cls = status==='ok' ? 'ok' : status==='err' ? 'err' : '';
+    fileInfo.innerHTML = '<span class="dot '+cls+'"></span><span>'+esc(text)+'</span>';
+  }
+  function addCellFromCanvas(name, code){
+    if(!name || !code) return;
+    if(cells.find(c => c.code === code && c.name === name)) return;
+    cells.push({name, code});
+    saveCells(); loadCellsToText();
+  }
+
+  $('cellsApply').addEventListener('click', ()=>{ cells=parseCells(cellsText.value); saveCells(); rebuildBatch(); });
+  $('cellsImport').addEventListener('click', ()=>$('cellsFile').click());
+  $('cellsFile').addEventListener('change', e=>{
+    const f=e.target.files[0]; if(!f) return;
+    const r=new FileReader();
+    r.onload=ev=>{ cellsText.value=ev.target.result; cells=parseCells(ev.target.result); saveCells(); rebuildBatch(); setFileInfo('Импортировано: '+cells.length+' адресов', 'ok'); };
+    r.readAsText(f,'utf-8'); e.target.value='';
+  });
+
+  /* ===================== БАЗОВЫЙ ШАБЛОН БЛОКОВ ===================== */
+  // Всё в процентах от внутренней области этикетки.
+  // fontScale — множитель размера шрифта относительно высоты блока (0..1)
+  const EMPTY_BLOCKS = {
+    barcode: { x:5, y:5,  w:90, h:35, showValue:false },
+    qr     : { x:5, y:5,  w:40, h:40 },
+    text   : { x:5, y:42, w:90, h:12, fontScale:0.9, color:'#000000', bg:null },
+    name   : { x:5, y:80, w:90, h:16, fontScale:0.9, color:'#000000', bg:null }
+  };
+  const EMPTY_POSITION = {
+    id: null, name: '',
+    labelW:58, labelH:40, padding:2,
+    format:'CODE128',
+    labelBg:'#ffffff',
+    visible:{barcode:true,text:true,name:true,qr:false},
+    blocks: JSON.parse(JSON.stringify(EMPTY_BLOCKS)),
+    photos: []
+  };
+  const makeEmpty = () => { const p = JSON.parse(JSON.stringify(EMPTY_POSITION)); p.id = uid(); return p; };
+  const needsName = p => !p || !p.name;
+
+  /* ===================== ПОЗИЦИИ ===================== */
+  let positions = getJSON('label_positions', null);
+  if(!Array.isArray(positions) || !positions.length) positions = [ makeEmpty() ];
+  positions.forEach(p=>{
+    if(!p.id) p.id = uid();
+    if(!p.visible) p.visible={barcode:true,text:true,name:true,qr:false};
+    if(!p.photos) p.photos=[];
+    if(!p.blocks) p.blocks=JSON.parse(JSON.stringify(EMPTY_BLOCKS));
+    ['barcode','qr','text','name'].forEach(k=>{
+      if(!p.blocks[k]) p.blocks[k]=JSON.parse(JSON.stringify(EMPTY_BLOCKS[k]));
+    });
+    if(!p.labelBg) p.labelBg='#ffffff';
+    if(!p.labelW) p.labelW=58;
+    if(!p.labelH) p.labelH=40;
+    if(typeof p.padding!=='number') p.padding=2;
+    if(typeof p.name!=='string') p.name='';
+  });
+
+  let activeId = getCookie('label_active_id') || positions[0].id;
+  if(!positions.find(p=>p.id===activeId)) activeId = positions[0].id;
+
+  const persistPositions = ()=>{ setJSON('label_positions', positions); setCookie('label_active_id', activeId); };
+  const getActive = ()=> positions.find(p=>p.id===activeId) || positions[0];
+
+  const positionSelect = $('positionSelect');
+  function renderSelect(){
+    positionSelect.innerHTML='';
+    positions.forEach(p=>{
+      const o=document.createElement('option'); o.value=p.id;
+      o.textContent = p.name || ('(без имени) ' + p.id.slice(-4));
+      if(p.id===activeId) o.selected=true;
+      positionSelect.appendChild(o);
+    });
+    $('delPosBtn').disabled = positions.length<=1;
+  }
+
+  /* ===================== QR ===================== */
+  function renderQR(el, text){
+    el.innerHTML='';
+    try{
+      const qr = qrcode(0, 'M');
+      qr.addData(text || ' ');
+      qr.make();
+      el.innerHTML = qr.createSvgTag({cellSize:2, margin:0, scalable:true});
+      const svg = el.querySelector('svg');
+      if(svg){
+        svg.removeAttribute('width'); svg.removeAttribute('height');
+        svg.setAttribute('preserveAspectRatio','none');
+        svg.style.width='100%'; svg.style.height='100%';
+      }
+    }catch(e){ el.textContent='QR ошибка'; }
+  }
+
+  /* ===================== ОБЩИЙ РЕНДЕР ЭТИКЕТКИ =====================
+     Используется и в адресном режиме, и в «своей раскладке».
+     data = { code, name }  — то, что вставляется в text/name/barcode/qr.
+     position = объект позиции с blocks/photos/visible/labelW/labelH/padding/labelBg/format
+     opts.onChange — вызывается после drag/resize (для сохранения).
+  */
+  function renderLabel(position, data, opts){
+    opts = opts || {};
+    const W = position.labelW || 58;
+    const H = position.labelH || 40;
+    const pad = position.padding || 0;
+    const wPx = mmToPx(W), hPx = mmToPx(H), padPx = mmToPx(pad);
+
+    const labelEl = document.createElement('div');
+    labelEl.className = 'label';
+    labelEl.style.width = wPx+'px';
+    labelEl.style.height = hPx+'px';
+    labelEl.style.position = 'relative';
+    labelEl.style.background = position.labelBg || '#ffffff';
+
+    const inner = document.createElement('div');
+    inner.style.position='absolute';
+    inner.style.left=padPx+'px'; inner.style.top=padPx+'px';
+    inner.style.right=padPx+'px'; inner.style.bottom=padPx+'px';
+    labelEl.appendChild(inner);
+
+    const blocks = position.blocks;
+    const vis = position.visible;
+    const photos = position.photos || [];
+    const code = data.code || '';
+    const name = data.name || '';
+
+    const any = vis.barcode||vis.text||vis.name||vis.qr||photos.length;
+    if(!any){
+      const h=document.createElement('div'); h.className='hint';
+      h.textContent='ПКМ → добавить элемент';
+      labelEl.appendChild(h);
+    }
+
+    // barcode
+    if(vis.barcode){
+      const bc=document.createElement('div'); bc.className='draggable'; bc.dataset.key='barcode';
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); bc.appendChild(svg);
+      const h=document.createElement('div'); h.className='handle'; bc.appendChild(h);
+      try{
+        JsBarcode(svg, code, {
+          format: position.format || 'CODE128',
+          width:1.4, height:60, displayValue:false, margin:0,
+          background:'transparent', lineColor:'#000'
+        });
+        svg.removeAttribute('width'); svg.removeAttribute('height');
+        svg.setAttribute('preserveAspectRatio','none');
+      }catch(e){ bc.textContent='Ошибка ШК'; }
+      inner.appendChild(bc);
+    }
+    // qr
+    if(vis.qr){
+      const q=document.createElement('div'); q.className='draggable'; q.dataset.key='qr';
+      const box=document.createElement('div'); box.style.width='100%'; box.style.height='100%';
+      q.appendChild(box);
+      renderQR(box, code);
+      const h=document.createElement('div'); h.className='handle'; q.appendChild(h);
+      inner.appendChild(q);
+    }
+    // text (номер/код)
+    if(vis.text){
+      const tx=document.createElement('div'); tx.className='draggable'; tx.dataset.key='text';
+      const t=document.createElement('div'); t.className='text'; t.textContent=code;
+      tx.appendChild(t);
+      const h=document.createElement('div'); h.className='handle'; tx.appendChild(h);
+      inner.appendChild(tx);
+    }
+    // name (адрес)
+    if(vis.name){
+      const nm=document.createElement('div'); nm.className='draggable'; nm.dataset.key='name';
+      const t=document.createElement('div'); t.className='text'; t.style.fontWeight='700';
+      t.textContent=name;
+      nm.appendChild(t);
+      const h=document.createElement('div'); h.className='handle'; nm.appendChild(h);
+      inner.appendChild(nm);
+    }
+    // photos
+    photos.forEach(ph => {
+      const pe=document.createElement('div');
+      pe.className='draggable photo';
+      pe.dataset.photo=ph.id;
+      const im=document.createElement('img'); im.src=ph.dataURL; im.draggable=false;
+      pe.appendChild(im);
+      const h=document.createElement('div'); h.className='handle'; pe.appendChild(h);
+      inner.appendChild(pe);
+    });
+
+    // раскладка блоков
+    inner.querySelectorAll('.draggable').forEach(el=>{
+      if(el.dataset.photo){
+        const ph = photos.find(p=>p.id===el.dataset.photo);
+        if(!ph) return;
+        const b=ph.block;
+        el.style.left=b.x+'%'; el.style.top=b.y+'%';
+        el.style.width=b.w+'%'; el.style.height=b.h+'%';
+        return;
+      }
+      const key=el.dataset.key;
+      const b=blocks[key]||EMPTY_BLOCKS[key];
+      el.style.left=b.x+'%'; el.style.top=b.y+'%';
+      el.style.width=b.w+'%'; el.style.height=b.h+'%';
+      const t=el.querySelector('.text');
+      if(t){
+        // Шрифт масштабируется по высоте блока
+        const scale = (typeof b.fontScale==='number') ? b.fontScale : 0.9;
+        const fontPx = Math.max(4, hPx * (b.h/100) * scale);
+        t.style.fontSize = fontPx+'px';
+        t.style.color = b.color || '#000000';
+        t.style.background = b.bg || 'transparent';
+        if(isWhite(b.color) || (b.bg && isWhite(b.bg))) t.classList.add('is-white');
+        else t.classList.remove('is-white');
+      }
+    });
+
+    // Восстановление активного элемента (если был)
+    if(opts.activeKey){
+      const el=inner.querySelector('.draggable[data-key="'+opts.activeKey+'"]');
+      if(el) el.classList.add('active');
+    }
+    if(opts.activePhotoId){
+      const el=inner.querySelector('.draggable[data-photo="'+opts.activePhotoId+'"]');
+      if(el) el.classList.add('active');
+    }
+
+    attachDrag(labelEl, inner, position, opts);
+    attachWheelZoom(inner, position, opts);
+    attachCtx(inner, labelEl, position, data, opts);
+
+    return labelEl;
+  }
+
+  /* ===================== DRAG / RESIZE ===================== */
+  function attachDrag(labelEl, inner, position, opts){
+    inner.querySelectorAll('.draggable').forEach(el=>{
+      el.addEventListener('pointerdown', e=>{
+        if(e.button!==0) return;
+        if(e.target.classList.contains('handle')){
+          e.stopPropagation(); e.preventDefault();
+          inner.querySelectorAll('.draggable').forEach(d=>d.classList.remove('active'));
+          el.classList.add('active');
+          startResize(e, el, inner, labelEl, position, opts);
+          return;
+        }
+        e.stopPropagation();
+        inner.querySelectorAll('.draggable').forEach(d=>d.classList.remove('active'));
+        el.classList.add('active');
+        startDrag(e, el, inner, labelEl, position, opts);
+      });
+    });
+  }
+  function startDrag(e, el, inner, labelEl, position, opts){
+    e.preventDefault();
+    const isPhoto = !!el.dataset.photo;
+    const key = isPhoto ? null : el.dataset.key;
+    const b = isPhoto ? position.photos.find(p=>p.id===el.dataset.photo).block : position.blocks[key];
+    if(!b) return;
+    const rect = labelEl.getBoundingClientRect();
+    const sx=e.clientX, sy=e.clientY, l0=b.x, t0=b.y;
+    try{ el.setPointerCapture(e.pointerId); }catch(_){}
+    const move=ev=>{
+      const dx = (ev.clientX - sx) / rect.width  * 100;
+      const dy = (ev.clientY - sy) / rect.height * 100;
+      b.x = clamp(l0+dx, 0, 100-b.w);
+      b.y = clamp(t0+dy, 0, 100-b.h);
+      el.style.left=b.x+'%'; el.style.top=b.y+'%';
+    };
+    const up=()=>{
+      window.removeEventListener('pointermove',move);
+      window.removeEventListener('pointerup',up);
+      window.removeEventListener('pointercancel',up);
+      if(opts.onChange) opts.onChange(position);
+    };
+    window.addEventListener('pointermove',move);
+    window.addEventListener('pointerup',up);
+    window.addEventListener('pointercancel',up);
+  }
+  function startResize(e, el, inner, labelEl, position, opts){
+    e.preventDefault(); e.stopPropagation();
+    const isPhoto = !!el.dataset.photo;
+    const key = isPhoto ? null : el.dataset.key;
+    const b = isPhoto ? position.photos.find(p=>p.id===el.dataset.photo).block : position.blocks[key];
+    if(!b) return;
+    const rect = labelEl.getBoundingClientRect();
+
+    if(isPhoto){
+      const sx=e.clientX, sy=e.clientY;
+      const w0=b.w, h0=b.h;
+      const ratio = h0 / w0;
+      try{ el.setPointerCapture(e.pointerId); }catch(_){}
+      const move=ev=>{
+        const dx=(ev.clientX - sx) / rect.width * 100;
+        const dy=(ev.clientY - sy) / rect.height * 100;
+        const delta = (dx + dy) / 2;
+        let nw = clamp(w0 + delta, 3, 100 - b.x);
+        let nh = nw * ratio;
+        if(b.y + nh > 100){ nh = 100 - b.y; nw = nh / ratio; }
+        b.w = nw; b.h = nh;
+        el.style.width=b.w+'%'; el.style.height=b.h+'%';
+      };
+      const up=()=>{
+        window.removeEventListener('pointermove',move);
+        window.removeEventListener('pointerup',up);
+        window.removeEventListener('pointercancel',up);
+        if(opts.onChange) opts.onChange(position);
+      };
+      window.addEventListener('pointermove',move);
+      window.addEventListener('pointerup',up);
+      window.addEventListener('pointercancel',up);
+      return;
+    }
+
+    const sx=e.clientX, sy=e.clientY, w0=b.w, h0=b.h;
+    try{ el.setPointerCapture(e.pointerId); }catch(_){}
+    const move=ev=>{
+      b.w=clamp(w0+(ev.clientX-sx)/rect.width*100, 5, 100-b.x);
+      b.h=clamp(h0+(ev.clientY-sy)/rect.height*100, 5, 100-b.y);
+      el.style.width=b.w+'%'; el.style.height=b.h+'%';
+      // пересчёт шрифта на лету
+      const t=el.querySelector('.text');
+      if(t){
+        const scale=(typeof b.fontScale==='number')?b.fontScale:0.9;
+        t.style.fontSize = Math.max(4, rect.height*(b.h/100)*scale)+'px';
+      }
+    };
+    const up=()=>{
+      window.removeEventListener('pointermove',move);
+      window.removeEventListener('pointerup',up);
+      window.removeEventListener('pointercancel',up);
+      if(opts.onChange) opts.onChange(position);
+    };
+    window.addEventListener('pointermove',move);
+    window.addEventListener('pointerup',up);
+    window.addEventListener('pointercancel',up);
+  }
+
+  /* ===================== КОЛЕСО ФОТО ===================== */
+  function attachWheelZoom(inner, position, opts){
+    inner.querySelectorAll('.draggable[data-photo]').forEach(el=>{
+      el.addEventListener('wheel', e=>{
+        e.preventDefault();
+        const ph = position.photos.find(p=>p.id===el.dataset.photo);
+        if(!ph) return;
+        const b = ph.block;
+        const rect = inner.getBoundingClientRect();
+        const step = e.shiftKey ? 0.10 : 0.02;
+        const dir = e.deltaY < 0 ? 1 : -1;
+        const scale = 1 + step*dir;
+        const mx = ((e.clientX - rect.left) / rect.width) * 100;
+        const my = ((e.clientY - rect.top)  / rect.height) * 100;
+        const px = (mx - b.x) / b.w;
+        const py = (my - b.y) / b.h;
+        let nw = clamp(b.w * scale, 3, 100 - b.x);
+        let nh = b.h * (nw / b.w);
+        if(b.y + nh > 100){ nh = 100 - b.y; nw = b.w * (nh / b.h); }
+        let nx = mx - px * nw;
+        let ny = my - py * nh;
+        nx = clamp(nx, 0, 100 - nw);
+        ny = clamp(ny, 0, 100 - nh);
+        b.x = nx; b.y = ny; b.w = nw; b.h = nh;
+        el.style.left=b.x+'%'; el.style.top=b.y+'%';
+        el.style.width=b.w+'%'; el.style.height=b.h+'%';
+        if(opts.onChange) opts.onChange(position);
+      }, {passive:false});
+    });
+  }
+
+  /* ===================== КОНТЕКСТНОЕ МЕНЮ ===================== */
+  const BLOCK_LABELS={barcode:'Штрихкод', qr:'QR-код', text:'Номер (код)', name:'Адрес'};
+  const ctxMenu=$('ctxMenu');
+  function hideCtx(){ ctxMenu.classList.remove('show'); }
+  function showCtx(x,y,html){
+    ctxMenu.innerHTML=html; ctxMenu.style.left=x+'px'; ctxMenu.style.top=y+'px';
+    ctxMenu.classList.add('show');
+    const r=ctxMenu.getBoundingClientRect();
+    if(r.right>innerWidth) ctxMenu.style.left=(innerWidth-r.width-8)+'px';
+    if(r.bottom>innerHeight) ctxMenu.style.top=(innerHeight-r.height-8)+'px';
+  }
+  function colorSwatches(attr, cur){
+    const presets = ['#000000','#ffffff','#dc3545','#0d6efd','#198754','#ffc107'];
+    return '<div class="colors">' + presets.map(c =>
+      '<div class="swatch'+(c===cur?' active':'')+'" data-'+attr+'="'+c+'" style="background:'+c+';'+(c==='#ffffff'?'border-color:#999':'')+'" title="'+c+'"></div>'
+    ).join('') + '</div>';
+  }
+  function buildEmptyMenu(){
+    let html='<div class="title">Добавить на этикетку</div>';
+    ['barcode','qr','text','name'].forEach(k=>{
+      const has=false; // проверим по текущей позиции через замыкание ниже — передаём visible в attachCtx
+    });
+    // visible передаётся через globalCtxVisible
+    ['barcode','qr','text','name'].forEach(k=>{
+      const has=!!globalCtxVisible[k];
+      html+='<div class="item'+(has?' disabled':'')+'" data-add="'+k+'">'
+          +(has?'✓ ':'+ ')+BLOCK_LABELS[k]+'</div>';
+    });
+    html+='<div class="sep"></div><div class="item" data-add-photo="1">🖼 Фото из буфера</div>';
+    html+='<div class="sep"></div><div class="item" data-add-cell="1">➕ Добавить адрес в справочник</div>';
+    return html;
+  }
+  function buildItemMenu(k, position){
+    if(k && k.startsWith('photo:')){
+      const id = k.split(':')[1];
+      return ''+
+        '<div class="title">Фото</div>'+
+        '<div class="item" data-photo-size="'+id+'" data-dir="up"   data-step="10">＋10%</div>'+
+        '<div class="item" data-photo-size="'+id+'" data-dir="up"   data-step="50">＋50%</div>'+
+        '<div class="item" data-photo-size="'+id+'" data-dir="down" data-step="10">−10%</div>'+
+        '<div class="item" data-photo-size="'+id+'" data-dir="down" data-step="50">−50%</div>'+
+        '<div class="sep"></div>'+
+        '<div class="item" data-photo-center="'+id+'">По центру</div>'+
+        '<div class="sep"></div>'+
+        '<div class="item" data-del-photo="'+id+'">🗑 Удалить фото</div>';
+    }
+    const b = position.blocks[k] || EMPTY_BLOCKS[k] || {};
+    let html = '<div class="title">'+BLOCK_LABELS[k]+'</div>';
+
+    if(k==='text' || k==='name'){
+      const cur = b.color || '#000000';
+      const bgCur = b.bg || '';
+      html += '<div class="item" data-set-color="'+k+'">🎨 Цвет текста… <span style="margin-left:auto;width:14px;height:14px;border-radius:4px;border:1px solid #ccc;display:inline-block;background:'+cur+'"></span></div>';
+      html += colorSwatches('set-color-'+k, cur);
+      html += '<div class="sep"></div>';
+      html += '<div class="item" data-set-bg="'+k+'">🖍 Фон текста… <span style="margin-left:auto;width:14px;height:14px;border-radius:4px;border:1px solid #ccc;display:inline-block;background:'+(bgCur||'transparent')+'"></span></div>';
+      html += colorSwatches('set-bg-'+k, bgCur);
+      html += '<div class="item" data-clear-bg="'+k+'">✖ Убрать фон</div>';
+      html += '<div class="sep"></div>';
+      const fs = Math.round((b.fontScale!=null?b.fontScale:0.9)*100);
+      html += '<div class="item" data-font="'+k+'" data-dir="up">🔠 Шрифт + ('+fs+'%)</div>';
+      html += '<div class="item" data-font="'+k+'" data-dir="down">🔡 Шрифт −</div>';
+      html += '<div class="sep"></div>';
+    }
+    if(k==='barcode'){
+      html += '<div class="item" data-set-color="'+k+'">🎨 Цвет полос… (только чёрный)</div>';
+      html += '<div class="sep"></div>';
+    }
+    html += '<div class="item" data-reset-block="'+k+'">↺ Сбросить блок</div>';
+    html += '<div class="item" data-del="'+k+'">🗑 Удалить</div>';
+    return html;
+  }
+
+  let globalCtxVisible = {barcode:true,text:true,name:true,qr:false};
+  let globalCtxPosition = null;
+
+  function attachCtx(inner, labelEl, position, data, opts){
+    labelEl.addEventListener('contextmenu', e=>{
+      e.preventDefault();
+      globalCtxVisible = position.visible;
+      globalCtxPosition = position;
+      const itemEl=e.target.closest('.draggable');
+      if(itemEl){
+        const k = itemEl.dataset.photo ? ('photo:'+itemEl.dataset.photo) : itemEl.dataset.key;
+        showCtx(e.clientX,e.clientY, buildItemMenu(k, position));
+      } else {
+        showCtx(e.clientX,e.clientY, buildEmptyMenu());
+      }
+    });
+  }
+
+  ctxMenu.addEventListener('click', e=>{
+    const pos = globalCtxPosition;
+    if(!pos) return;
+    const add=e.target.closest('[data-add]');
+    const addPhoto=e.target.closest('[data-add-photo]');
+    const addCell=e.target.closest('[data-add-cell]');
+    const del=e.target.closest('[data-del]');
+    const delPhoto=e.target.closest('[data-del-photo]');
+    const sizeBtn=e.target.closest('[data-photo-size]');
+    const centerBtn=e.target.closest('[data-photo-center]');
+    const setColor=e.target.closest('[data-set-color]');
+    const setBg=e.target.closest('[data-set-bg]');
+    const clearBg=e.target.closest('[data-clear-bg]');
+    const fontBtn=e.target.closest('[data-font]');
+    const resetBlock=e.target.closest('[data-reset-block]');
+    const setColorSwatch=e.target.closest('[data-set-color-text],[data-set-color-name]');
+    const setBgSwatch=e.target.closest('[data-set-bg-text],[data-set-bg-name]');
+
+    if(add){
+      if(add.classList.contains('disabled')){ hideCtx(); return; }
+      pos.visible[add.dataset.add]=true; commit(pos); hideCtx();
+    }
+    else if(addPhoto){ requestPastePhoto(); hideCtx(); }
+    else if(addCell){
+      // добавить адрес в справочник через ПКМ
+      const name = prompt('Адрес (название):', data.name || '');
+      if(name===null) { hideCtx(); return; }
+      const code = prompt('Код (ШК):', data.code || '');
+      if(code===null) { hideCtx(); return; }
+      if(name.trim() && code.trim()){ addCellFromCanvas(name.trim(), code.trim()); }
+      hideCtx();
+    }
+    else if(del){ pos.visible[del.dataset.del]=false; commit(pos); hideCtx(); }
+    else if(delPhoto){
+      pos.photos = pos.photos.filter(p=>p.id!==delPhoto.dataset.delPhoto);
+      commit(pos); hideCtx();
+    }
+    else if(sizeBtn){
+      const ph = pos.photos.find(p=>p.id===sizeBtn.dataset.photoSize);
+      if(ph){
+        const step = parseFloat(sizeBtn.dataset.step)/100;
+        const dir = sizeBtn.dataset.dir === 'up' ? 1 : -1;
+        const b = ph.block;
+        const scale = 1 + step*dir;
+        let nw = clamp(b.w * scale, 3, 100 - b.x);
+        let nh = b.h * (nw / b.w);
+        if(b.y + nh > 100){ nh = 100 - b.y; nw = b.w * (nh / b.h); }
+        b.w = nw; b.h = nh;
+        commit(pos);
+      }
+      hideCtx();
+    }
+    else if(centerBtn){
+      const ph = pos.photos.find(p=>p.id===centerBtn.dataset.photoCenter);
+      if(ph){
+        const b = ph.block;
+        b.x = clamp((100 - b.w)/2, 0, 100-b.w);
+        b.y = clamp((100 - b.h)/2, 0, 100-b.h);
+        commit(pos);
+      }
+      hideCtx();
+    }
+    else if(setColor){
+      const k = setColor.dataset.setColor;
+      if(k==='barcode'){ hideCtx(); return; }
+      const cur = pos.blocks[k].color || '#000000';
+      const tmp = document.createElement('input');
+      tmp.type='color'; tmp.value=cur;
+      tmp.style.position='fixed'; tmp.style.left='-9999px';
+      document.body.appendChild(tmp);
+      tmp.addEventListener('input', ()=>{ pos.blocks[k].color = tmp.value; commit(pos); });
+      tmp.addEventListener('change', ()=>{ commit(pos); tmp.remove(); });
+      tmp.click();
+      hideCtx();
+    }
+    else if(setColorSwatch){
+      const k = setColorSwatch.dataset.setColorText !== undefined ? 'text' : 'name';
+      const c = setColorSwatch.dataset.setColorText || setColorSwatch.dataset.setColorName;
+      pos.blocks[k].color = c; commit(pos); hideCtx();
+    }
+    else if(setBg){
+      const k = setBg.dataset.setBg;
+      const cur = pos.blocks[k].bg || '#ffffff';
+      const tmp = document.createElement('input');
+      tmp.type='color'; tmp.value=cur;
+      tmp.style.position='fixed'; tmp.style.left='-9999px';
+      document.body.appendChild(tmp);
+      tmp.addEventListener('input', ()=>{ pos.blocks[k].bg = tmp.value; commit(pos); });
+      tmp.addEventListener('change', ()=>{ commit(pos); tmp.remove(); });
+      tmp.click();
+      hideCtx();
+    }
+    else if(setBgSwatch){
+      const k = setBgSwatch.dataset.setBgText !== undefined ? 'text' : 'name';
+      const c = setBgSwatch.dataset.setBgText || setBgSwatch.dataset.setBgName;
+      pos.blocks[k].bg = c; commit(pos); hideCtx();
+    }
+    else if(clearBg){
+      const k = clearBg.dataset.clearBg;
+      pos.blocks[k].bg = null; commit(pos); hideCtx();
+    }
+    else if(fontBtn){
+      const k = fontBtn.dataset.font;
+      const dir = fontBtn.dataset.dir === 'up' ? 1 : -1;
+      const b = pos.blocks[k];
+      const cur = (typeof b.fontScale==='number')?b.fontScale:0.9;
+      b.fontScale = clamp(cur + dir*0.05, 0.2, 2.0);
+      commit(pos); hideCtx();
+    }
+    else if(resetBlock){
+      const k = resetBlock.dataset.resetBlock;
+      pos.blocks[k] = JSON.parse(JSON.stringify(EMPTY_BLOCKS[k] || pos.blocks[k]));
+      commit(pos); hideCtx();
+    }
+  });
+  document.addEventListener('pointerdown', e=>{ if(!ctxMenu.contains(e.target)) hideCtx(); });
+  window.addEventListener('blur', hideCtx);
+
+  /* ===================== ВСТАВКА ФОТО ===================== */
+  function addPhotoFromDataURL(dataURL, position){
+    const id = 'ph_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
+    const n = position.photos.length;
+    const block = { x: 5 + (n*4)%60, y: 5 + (n*4)%60, w: 50, h: 50 };
+    position.photos.push({ id, dataURL, block });
+    commit(position);
+  }
+  let pasteTarget = null;
+  function requestPastePhoto(){
+    pasteTarget = globalCtxPosition;
+    if(navigator.clipboard && navigator.clipboard.read){
+      navigator.clipboard.read().then(items=>{
+        let handled = false;
+        for(const it of items){
+          for(const type of it.types){
+            if(type.startsWith('image/')){
+              it.getType(type).then(blob=>{
+                const r=new FileReader();
+                r.onload=ev=>addPhotoFromDataURL(ev.target.result, pasteTarget);
+                r.readAsDataURL(blob);
+              });
+              handled=true;
+            }
+          }
+        }
+        if(!handled) alert('В буфере нет изображения. Нажмите Ctrl+V прямо на этикетке.');
+      }).catch(()=>alert('Не удалось прочитать буфер обмена.\nНажмите Ctrl+V прямо на этикетке.'));
+    } else {
+      alert('Нажмите Ctrl+V прямо на этикетке, чтобы вставить фото.');
+    }
+  }
+  document.addEventListener('paste', e=>{
+    if(!pasteTarget) return;
+    const items = (e.clipboardData && e.clipboardData.items) || [];
+    let found = false;
+    for(const it of items){
+      if(it.type && it.type.startsWith('image/')){
+        const file = it.getAsFile();
+        if(!file) continue;
+        const r=new FileReader();
+        r.onload=ev=>addPhotoFromDataURL(ev.target.result, pasteTarget);
+        r.readAsDataURL(file);
+        found = true;
+      }
+    }
+    if(found) e.preventDefault();
+  });
+
+  /* ===================== СОХРАНЕНИЕ ПОЗИЦИИ ===================== */
+  function commit(position){
+    const idx = positions.findIndex(p=>p.id===position.id);
+    if(idx !== -1) positions[idx] = position;
+    persistPositions();
+    // перерисовать нужный канвас
+    if(mode === 'address') renderAddressCanvas();
+    else if(mode === 'custom') renderCustomCanvas();
+  }
+
+  /* ===================== РЕЖИМ «АДРЕСА» ===================== */
+  const modeAddress = $('modeAddress'), modeCustom = $('modeCustom');
+  const searchInput = $('searchInput'), searchInfo = $('searchInfo'), resultsList = $('resultsList');
+  const batchPreview = $('batchPreview');
+  const addrCanvas = $('addrCanvas');
+  const shkFormat = $('shkFormat');
+  let currentShk = null;
+  let batchItems = [];
+  let addressPosition = null; // единый шаблон адресной этикетки (позиция с name='__ADDRESS__')
+
+  // Найти/создать единый шаблон адресов
+  function getAddressPosition(){
+    let p = positions.find(x => x.name === '__ADDRESS__');
+    if(!p){
+      p = makeEmpty();
+      p.name = '__ADDRESS__';
+      p.labelW = 58; p.labelH = 30; p.padding = 2;
+      p.visible = {barcode:true,text:true,name:true,qr:false};
+      p.blocks = JSON.parse(JSON.stringify(EMPTY_BLOCKS));
+      // Для адреса чуть другие пропорции по умолчанию
+      p.blocks.barcode = {x:5, y:5, w:90, h:42};
+      p.blocks.text    = {x:5, y:50, w:90, h:10, fontScale:0.9, color:'#000000', bg:null};
+      p.blocks.name    = {x:5, y:63, w:90, h:30, fontScale:0.9, color:'#000000', bg:null};
+      positions.push(p);
+      persistPositions();
+    }
+    return p;
+  }
+  addressPosition = getAddressPosition();
+
+  function isPatternQuery(q){
+    return /%%|\*|\.\./.test(q) || q.includes(',');
+  }
+
+  function parseOnePart(part){
+    let s = part.trim();
+    if(!s) return [];
+    if(s.includes('..')){
+      const [aRaw, bRaw] = s.split('..', 2);
+      const a = aRaw.trim().toLowerCase();
+      const b = bRaw.trim().toLowerCase();
+      const list = cells.filter(c=>{
+        const cc = (c.code||'').toLowerCase();
+        if(a && cc < a) return false;
+        if(b && cc > b) return false;
+        return true;
+      });
+      return list.sort((x,y)=> (x.code||'').localeCompare(y.code||'', undefined, {numeric:true, sensitivity:'base'}));
+    }
+    if(s.includes('%%') || s.includes('*')){
+      const pat = s.replace(/%%/g,'\u0000').replace(/\*/g,'\u0000');
+      const escaped = pat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp('^'+escaped.replace(/\u0000/g,'.*')+'$','i');
+      const listByName = cells.filter(c=> re.test(c.name||''));
+      const listByCode = cells.filter(c=> re.test(c.code||''));
+      const merged = [...listByName, ...listByCode];
+      const seen = new Set(); const out = [];
+      for(const c of merged){ if(seen.has(c.code)) continue; seen.add(c.code); out.push(c); }
+      return out.sort((x,y)=> (x.code||'').localeCompare(y.code||'', undefined, {numeric:true, sensitivity:'base'}));
+    }
+    const exact = cells.filter(c=> (c.code||'').toLowerCase() === s.toLowerCase());
+    if(exact.length) return exact;
+    const pc = cells.filter(c=> (c.code||'').toLowerCase().startsWith(s.toLowerCase()));
+    const pn = cells.filter(c=> (c.name||'').toLowerCase().startsWith(s.toLowerCase()));
+    const merged = [...pc, ...pn];
+    const seen = new Set(); const out = [];
+    for(const c of merged){ if(seen.has(c.code)) continue; seen.add(c.code); out.push(c); }
+    return out.sort((x,y)=> (x.code||'').localeCompare(y.code||'', undefined, {numeric:true, sensitivity:'base'}));
+  }
+  function parseBatch(q){
+    const parts = String(q||'').split(',').map(x=>x.trim()).filter(Boolean);
+    const seen = new Set(); const out = [];
+    for(const p of parts){
+      const arr = parseOnePart(p);
+      for(const c of arr){ if(seen.has(c.code)) continue; seen.add(c.code); out.push(c); }
+    }
+    out.sort((x,y)=> (x.code||'').localeCompare(y.code||'', undefined, {numeric:true, sensitivity:'base'}));
+    return out;
+  }
+
+  function findCells(q){
+    const query = q.toLowerCase();
+    const exactCode = [], startsCode = [], containsCode = [], containsName = [];
+    for(const c of cells){
+      const cn = (c.name||'').toLowerCase();
+      const cc = (c.code||'').toLowerCase();
+      if(cc === query) exactCode.push(c);
+      else if(cc.startsWith(query)) startsCode.push(c);
+      else if(cc.includes(query)) containsCode.push(c);
+      else if(cn.includes(query)) containsName.push(c);
+    }
+    return [...exactCode, ...startsCode, ...containsCode, ...containsName];
+  }
+  function clearResults(){
+    resultsList.classList.remove('show');
+    resultsList.innerHTML='';
+    searchInfo.textContent='';
+  }
+  function renderResults(hits, q){
+    if(!q){ clearResults(); return; }
+    if(hits.length === 0){
+      resultsList.classList.add('show');
+      resultsList.innerHTML = '<div class="empty">Ничего не найдено</div>';
+      searchInfo.textContent = 'Совпадений нет';
+      return;
+    }
+    searchInfo.textContent = 'Найдено: '+hits.length;
+    resultsList.classList.add('show');
+    resultsList.innerHTML = '';
+    hits.slice(0, 50).forEach(c => {
+      const row = document.createElement('div');
+      row.className = 'hit';
+      row.innerHTML = '<span class="name">'+esc(c.name)+'</span>'
+                    + '<span class="code">'+esc(c.code)+'</span>';
+      row.addEventListener('click', () => {
+        currentShk = { code:c.code, cell:c };
+        searchInput.value = c.code;
+        renderAddressCanvas();
+        [...resultsList.children].forEach(el=>el.style.background='');
+        row.style.background = '#e6f0ff';
+      });
+      resultsList.appendChild(row);
+    });
+    if(hits.length === 1){
+      currentShk = { code:hits[0].code, cell:hits[0] };
+      renderAddressCanvas();
+    }
+  }
+  function renderBatchPreview(){
+    if(!batchItems.length){
+      batchPreview.classList.remove('show');
+      batchPreview.innerHTML='';
+      return;
+    }
+    batchPreview.classList.add('show');
+    const MAX = 200;
+    let html = '';
+    batchItems.slice(0, MAX).forEach((c, i)=>{
+      html += '<div class="bp-item">'
+            + '<span class="idx">'+(i+1)+'.</span>'
+            + '<span class="code">'+esc(c.code)+'</span>'
+            + '<span class="nm">'+esc(c.name||'')+'</span>'
+            + '</div>';
+    });
+    if(batchItems.length > MAX){
+      html += '<div class="bp-more">… и ещё '+(batchItems.length-MAX)+' (всего '+batchItems.length+')</div>';
+    }
+    batchPreview.innerHTML = html;
+  }
+  function rebuildBatch(){
+    batchItems = parseBatch(searchInput.value);
+    renderBatchPreview();
+  }
+
+  function renderAddressCanvas(){
+    const activeKey = addrCanvas.querySelector('.draggable.active')?.dataset.key;
+    const activePhotoId = addrCanvas.querySelector('.draggable.active[data-photo]')?.dataset.photo;
+    addrCanvas.innerHTML = '';
+    const data = currentShk
+      ? { code: currentShk.code, name: currentShk.cell ? currentShk.cell.name : currentShk.code }
+      : { code: 'YS000000', name: 'A1-01-01' }; // демо-данные для настройки раскладки
+    const node = renderLabel(addressPosition, data, {
+      activeKey, activePhotoId,
+      onChange: (pos)=>{ addressPosition = pos; commit(pos); }
+    });
+    addrCanvas.appendChild(node);
+  }
+
+  function updateSearch(){
+    const q = searchInput.value.trim();
+    if(!q){
+      currentShk = null;
+      clearResults();
+      renderAddressCanvas();
+      return;
+    }
+    const hits = findCells(q);
+    renderResults(hits, q);
+    if(hits.length === 0 && /^\d+$/.test(q)){
+      currentShk = { code:q, cell:null };
+      renderAddressCanvas();
+    } else if(hits.length === 0){
+      currentShk = null;
+      renderAddressCanvas();
+    }
+  }
+
+  function buildShkLabelNode(code, displayName){
+    return renderLabel(addressPosition, { code, name: displayName }, {});
+  }
+
+  function printBatch(){
+    rebuildBatch();
+    if(!batchItems.length){
+      alert('Нет позиций для печати по шаблону.\nВведите, например: A2-43-%%  или  YS%%  или  A2-43-1..A2-45-5');
+      return;
+    }
+    const printArea = $('printArea');
+    printArea.innerHTML = '';
+    batchItems.forEach(c=>{
+      printArea.appendChild(buildShkLabelNode(c.code, c.name || c.code));
+    });
+    window.print();
+  }
+
+  /* ===================== РЕЖИМ «СВОЯ РАСКЛАДКА» ===================== */
+  const labelContainer = $('labelContainer');
+  function renderCustomCanvas(){
+    const activeKey = labelContainer.querySelector('.draggable.active')?.dataset.key;
+    const activePhotoId = labelContainer.querySelector('.draggable.active[data-photo]')?.dataset.photo;
+    labelContainer.innerHTML = '';
+    const pos = getActive();
+    if(needsName(pos)){
+      const hint = document.createElement('div');
+      hint.className = 'hint';
+      hint.style.padding = '20px';
+      hint.style.textAlign = 'center';
+      hint.textContent = 'Задайте имя позиции в настройках или через ПКМ по пустому месту → «Добавить адрес в справочник» создаст данные.';
+      labelContainer.appendChild(hint);
+      return;
+    }
+    // В «своей раскладке» данные — это имя позиции и её barcode/nameText
+    const data = {
+      code: pos.barcode || 'YS000000',
+      name: pos.nameText || pos.name || 'Позиция'
+    };
+    const node = renderLabel(pos, data, {
+      activeKey, activePhotoId,
+      onChange: (p)=>{
+        const idx = positions.findIndex(x=>x.id===p.id);
+        if(idx!==-1) positions[idx]=p;
+        persistPositions();
+      }
+    });
+    labelContainer.appendChild(node);
+  }
+
+  /* ===================== ПЕРЕКЛЮЧЕНИЕ РЕЖИМОВ ===================== */
+  let mode = getCookie('label_mode') || 'address';
+  if(mode === 'search') mode = 'address';
+  function applyMode(m){
+    mode = m;
+    document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active', t.dataset.mode===m));
+    modeAddress.style.display = (m==='address') ? '' : 'none';
+    modeCustom.style.display = (m==='custom') ? '' : 'none';
+    setCookie('label_mode', m);
+    if(m==='address') renderAddressCanvas();
+    if(m==='custom') renderCustomCanvas();
+  }
+  document.querySelectorAll('.tab').forEach(t=>{
+    t.addEventListener('click', ()=>applyMode(t.dataset.mode));
+  });
+
+  /* ===================== НАСТРОЙКИ ===================== */
+  const settingsModal = $('settingsModal');
+  $('settingsBtn').addEventListener('click', ()=>settingsModal.classList.add('show'));
+  $('settingsClose').addEventListener('click', ()=>settingsModal.classList.remove('show'));
+  $('settingsClose2').addEventListener('click', ()=>settingsModal.classList.remove('show'));
+  settingsModal.addEventListener('click', e=>{ if(e.target===settingsModal) settingsModal.classList.remove('show'); });
+
+  $('resetBtn').addEventListener('click', ()=>{
+    if(mode==='address'){
+      if(!confirm('Сбросить раскладку адресной этикетки?')) return;
+      addressPosition.blocks = JSON.parse(JSON.stringify(EMPTY_BLOCKS));
+      addressPosition.photos = [];
+      addressPosition.visible = {barcode:true,text:true,name:true,qr:false};
+      commit(addressPosition);
+    } else {
+      const cur = getActive();
+      if(!confirm('Сбросить раскладку «'+(cur.name||'без имени')+'»?')) return;
+      cur.blocks = JSON.parse(JSON.stringify(EMPTY_BLOCKS));
+      cur.photos = [];
+      cur.visible = {barcode:true,text:true,name:true,qr:false};
+      positions[positions.findIndex(p=>p.id===cur.id)] = cur;
+      persistPositions();
+      renderCustomCanvas();
+    }
+  });
+
+  /* ===================== ПОЗИЦИИ UI ===================== */
+  positionSelect.addEventListener('change', ()=>{
+    activeId = positionSelect.value;
+    persistPositions();
+    renderSelect();
+    if(mode==='custom') renderCustomCanvas();
+  });
+  $('newPosBtn').addEventListener('click', ()=>{
+    const name = prompt('Название новой позиции:', 'Позиция '+(positions.length));
+    if(name===null) return;
+    const trimmed = name.trim(); if(!trimmed) return;
+    if(trimmed === '__ADDRESS__'){ alert('Имя зарезервировано.'); return; }
+    if(positions.find(p=>p.name===trimmed)){ alert('Уже есть.'); return; }
+    const p = makeEmpty(); p.name = trimmed;
+    positions.push(p);
+    activeId = p.id; persistPositions(); renderSelect();
+    if(mode==='custom') renderCustomCanvas();
+  });
+  $('renamePosBtn').addEventListener('click', ()=>{
+    const cur = getActive();
+    if(cur.name === '__ADDRESS__'){ alert('Это шаблон адресов — переименование запрещено.'); return; }
+    let name = prompt('Новое название позиции:', cur.name||'');
+    if(name===null) return;
+    name = name.trim(); if(!name) return;
+    if(name === '__ADDRESS__'){ alert('Имя зарезервировано.'); return; }
+    if(positions.find(p=>p.name===name && p.id!==cur.id)){ alert('Уже есть.'); return; }
+    cur.name = name;
+    persistPositions(); renderSelect();
+  });
+  $('delPosBtn').addEventListener('click', ()=>{
+    const cur = getActive();
+    if(cur.name === '__ADDRESS__'){ alert('Шаблон адресов удалить нельзя.'); return; }
+    if(positions.filter(p=>p.name !== '__ADDRESS__').length <= 1){
+      alert('Нельзя удалить последнюю пользовательскую позицию.'); return;
+    }
+    if(!confirm('Удалить «'+(cur.name||'без имени')+'»?')) return;
+    positions = positions.filter(p=>p.id!==cur.id);
+    activeId = positions[0].id;
+    persistPositions(); renderSelect();
+    if(mode==='custom') renderCustomCanvas();
+  });
+
+  /* ===================== ПЕЧАТЬ «СВОЯ РАСКЛАДКА» ===================== */
+  $('printLabelBtn').addEventListener('click', ()=>{
+    const pos = getActive();
+    if(needsName(pos)){ alert('Сначала назовите позицию.'); return; }
+    const data = { code: pos.barcode || 'YS000000', name: pos.nameText || pos.name || 'Позиция' };
+    const printArea = $('printArea'); printArea.innerHTML='';
+    printArea.appendChild(renderLabel(pos, data, {}));
+    window.print();
+  });
+
+  /* ===================== КНОПКИ АДРЕСОВ ===================== */
+  searchInput.addEventListener('input', ()=>{
+    const q = searchInput.value.trim();
+    if(isPatternQuery(q)){
+      clearResults();
+      currentShk = null;
+      renderAddressCanvas();
+      rebuildBatch();
+    } else {
+      batchItems = [];
+      renderBatchPreview();
+      updateSearch();
+    }
+  });
+  $('searchClear').addEventListener('click', ()=>{
+    searchInput.value=''; currentShk=null;
+    clearResults(); searchInput.focus();
+    batchItems = []; renderBatchPreview();
+    renderAddressCanvas();
+  });
+  $('printShkBtn').addEventListener('click', ()=>{
+    const q = searchInput.value.trim();
+    if(isPatternQuery(q) || batchItems.length > 1){ printBatch(); return; }
+    if(!currentShk){
+      const hits = findCells(q);
+      if(hits.length === 1) currentShk = { code:hits[0].code, cell:hits[0] };
+      else if(hits.length === 0 && /^\d+$/.test(q)) currentShk = { code:q, cell:null };
+    }
+    if(!currentShk){ alert('Введите адрес, код или шаблон.'); searchInput.focus(); return; }
+    const printArea=$('printArea'); printArea.innerHTML='';
+    printArea.appendChild(buildShkLabelNode(currentShk.code, currentShk.cell ? currentShk.cell.name : currentShk.code));
+    window.print();
+  });
+  $('printBatchBtn').addEventListener('click', printBatch);
+
+  shkFormat.addEventListener('change', ()=>{
+    addressPosition.format = shkFormat.value;
+    commit(addressPosition);
+  });
+
+  /* ===================== labels.json ===================== */
+  function collectAllData(){
+    return {
+      version:17,
+      savedAt:new Date().toISOString(),
+      positions, cells, activeId, mode,
+      addressId: addressPosition.id,
+      shkFormat: shkFormat.value
+    };
+  }
+  function applyAllData(data){
+    if(!data || !Array.isArray(data.positions) || !data.positions.length) return false;
+    positions = data.positions;
+    positions.forEach(p=>{
+      if(!p.id) p.id = uid();
+      if(!p.visible) p.visible={barcode:true,text:true,name:true,qr:false};
+      if(!p.photos) p.photos=[];
+      if(!p.blocks) p.blocks=JSON.parse(JSON.stringify(EMPTY_BLOCKS));
+      ['barcode','qr','text','name'].forEach(k=>{
+        if(!p.blocks[k]) p.blocks[k]=JSON.parse(JSON.stringify(EMPTY_BLOCKS[k]));
+        if(p.blocks[k] && p.blocks[k].fontScale===undefined && (k==='text'||k==='name')) p.blocks[k].fontScale=0.9;
+      });
+      if(!p.labelBg) p.labelBg='#ffffff';
+      if(!p.labelW) p.labelW=58;
+      if(!p.labelH) p.labelH=40;
+      if(typeof p.padding!=='number') p.padding=2;
+      if(typeof p.name!=='string') p.name='';
+    });
+    if(Array.isArray(data.cells)) cells = data.cells;
+    if(data.activeId && positions.find(p=>p.id===data.activeId)) activeId = data.activeId;
+    else activeId = positions[0].id;
+    // восстановить/создать шаблон адресов
+    let ap = data.addressId ? positions.find(p=>p.id===data.addressId) : positions.find(p=>p.name==='__ADDRESS__');
+    if(!ap){ ap = makeEmpty(); ap.name='__ADDRESS__'; positions.push(ap); }
+    ap.name = '__ADDRESS__';
+    addressPosition = ap;
+    if(data.shkFormat) shkFormat.value = data.shkFormat;
+    addressPosition.format = shkFormat.value;
+    persistPositions(); saveCells();
+    renderSelect(); loadCellsToText();
+    if(mode==='address') renderAddressCanvas();
+    if(mode==='custom') renderCustomCanvas();
+    return true;
+  }
+  $('saveAllBtn').addEventListener('click', ()=>{
+    const data = collectAllData();
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json;charset=utf-8'});
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='labels.json';
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+    alert('labels.json скачан.');
+  });
+  $('loadJsonBtn').addEventListener('click', ()=>$('loadJsonFile').click());
+  $('loadJsonFile').addEventListener('change', e=>{
+    const f=e.target.files[0]; if(!f) return;
+    const r=new FileReader();
+    r.onload=ev=>{
+      try{
+        const data = JSON.parse(ev.target.result);
+        if(applyAllData(data)){
+          alert('labels.json загружен и применён.');
+          setFileInfo('labels.json загружен вручную', 'ok');
+          rebuildBatch();
+        } else {
+          alert('Некорректный labels.json.');
+        }
+      }catch(err){ alert('Ошибка разбора JSON: '+err.message); }
+      e.target.value='';
+    };
+    r.readAsText(f,'utf-8');
+  });
+
+  async function tryLoadLabelsJson(){
+    if(location.protocol === 'file:'){
+      setFileInfo('Открыто через file:// — автозагрузка labels.json недоступна. Загрузите вручную в настройках.', 'err');
+      return false;
+    }
+    // Всегда пытаемся загрузить /labels.json при старте
+    try{
+      const resp=await fetch('/labels.json',{cache:'no-store'});
+      if(!resp.ok) throw new Error('not found');
+      const data=await resp.json();
+      const ok = applyAllData(data);
+      if(ok) setFileInfo('labels.json: '+cells.length+' адресов', 'ok');
+      return ok;
+    }catch(e){
+      setFileInfo('labels.json не найден — работаем из cookie.', 'err');
+      return false;
+    }
+  }
+
+  /* ===================== СТАРТ ===================== */
+  loadCellsToText();
+  renderSelect();
+  applyMode(mode);
+  shkFormat.value = addressPosition.format || 'CODE128';
+  (async ()=>{
+    await tryLoadLabelsJson();
+    if(searchInput.value.trim()) rebuildBatch();
+  })();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,4286 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Склад</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi.js@8.6.6/dist/pixi.min.js"></script>
+<style>
+  :root{color-scheme:dark}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#1a1b1e;color:#e6e6e6;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overscroll-behavior:none}
+  #map{display:block;width:100vw;height:100vh;background:#1a1b1e;cursor:default;touch-action:none}
+  #map.dragging{cursor:grabbing}
+  #map.marquee{cursor:crosshair}
+  button,select,input{font:inherit;color:#e6e6e6}
+  .bar{
+    position:fixed;z-index:20;top:10px;left:10px;right:10px;
+    display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+    min-height:48px;padding:6px 8px 6px 14px;
+    background:rgba(32,33,36,.94);
+    border:1px solid #3a3b40;border-radius:12px;
+    backdrop-filter:blur(10px);
+    user-select:none;
+  }
+  .brand{font-weight:600;font-size:14px;margin-right:4px}
+  .sep{width:1px;height:18px;background:#3a3b40;margin:0 2px}
+  .spacer{flex:1;min-width:8px}
+  .status{font-size:12px;color:#9a9aa3;white-space:nowrap}
+  .btn{
+    width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;
+    border:none;background:transparent;border-radius:8px;cursor:pointer;padding:0;color:#e6e6e6;
+  }
+  .btn:hover{background:#2e2f34}
+  .btn:disabled{opacity:.28;cursor:default}
+  .btn:disabled:hover{background:transparent}
+  .ico{width:20px;height:20px;fill:currentColor;display:block}
+  select,input[type=date],.dialog input{
+    height:32px;border:1px solid #3a3b40;border-radius:8px;background:#26272b;padding:0 8px;font-size:13px;outline:none;
+  }
+  select:focus,input:focus{border-color:#c8c8c8}
+  .dialog{
+    position:fixed;z-index:30;top:64px;left:12px;
+    display:flex;align-items:center;gap:8px;
+    background:#26272b;border:1px solid #3a3b40;border-radius:12px;
+    padding:10px;box-shadow:0 8px 28px rgba(0,0,0,.35);
+  }
+  .dialog[hidden],#periodDate[hidden],#period[hidden],#detail[hidden],#pick[hidden],#flowLegend[hidden]{display:none !important}
+  .dialog-label{font-size:12px;color:#b0b0b6;white-space:nowrap}
+  .dialog input{width:220px}
+  .textbtn{height:32px;padding:0 12px;border:none;border-radius:8px;background:#e6e6e6;color:#1a1b1e;font-size:13px;cursor:pointer}
+  .textbtn:hover{background:#fff}
+  #detail{
+    position:fixed;z-index:15;left:12px;bottom:12px;width:320px;
+    max-height:min(440px,48vh);overflow:auto;
+    background:#26272b;border:1px solid #3a3b40;border-radius:12px;
+    padding:12px 14px;font-size:12.5px;line-height:1.4;
+  }
+  #detail h3{margin:0 0 4px;font-size:14px;font-weight:600}
+  #detail.arrow-card{
+    bottom:auto;right:auto;max-height:min(520px,72vh);
+    border:1px solid #2f6b4e;
+    background:linear-gradient(#3dcf8e,#3dcf8e) left/5px 100% no-repeat, #1c2420;
+    box-shadow:0 12px 32px rgba(0,0,0,.45);
+    padding-left:18px;
+  }
+  #detail.arrow-card .sub{
+    color:#d7ffe9;font-weight:700;
+    border-bottom:2px solid #3dcf8e;padding-bottom:4px;margin-top:8px;
+  }
+  #detail .aline{padding:6px 0;border-bottom:1px solid rgba(61,207,142,.35)}
+  #detail .when{color:#ffe14a;font-weight:700}
+  .route-hit{color:#3dcf8e;font-weight:700}
+  #detail .sub{color:#a3a3ab;margin-bottom:8px}
+  #detail .mv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid #35363b}
+  #detail .empty{color:#8d8d96}
+  .tip{
+    position:fixed;z-index:50;pointer-events:none;
+    background:#26272b;color:#e6e6e6;border:1px solid #3a3b40;border-radius:8px;
+    padding:7px 10px;font-size:12px;line-height:1.4;
+    box-shadow:0 8px 24px rgba(0,0,0,.4);opacity:0;white-space:normal;max-width:360px;
+  }
+  .toast{
+    position:fixed;z-index:70;left:50%;bottom:16px;transform:translateX(-50%);
+    background:#e6e6e6;color:#1a1b1e;border-radius:8px;padding:8px 14px;font-size:13px;
+    opacity:0;pointer-events:none;transition:opacity .2s;max-width:80vw;text-align:center;
+  }
+  .toast.show{opacity:1}
+  .meta{color:#a3a3ab;font-size:12px;font-weight:400}
+  .modes{display:inline-flex;border:1px solid #3a3b40;border-radius:8px;overflow:hidden}
+  .mode{
+    height:32px;padding:0 10px;border:none;background:transparent;color:#c8c8ce;cursor:pointer;font-size:13px;
+  }
+  .mode.on{background:#e6e6e6;color:#1a1b1e;font-weight:600}
+  #search{
+    height:32px;min-width:0;flex:1 1 220px;max-width:460px;
+    border:1px solid #3a3b40;border-radius:8px;background:#26272b;padding:0 10px;font-size:13px;outline:none;
+  }
+  #search:focus{border-color:#c8c8c8}
+  #pick{
+    position:fixed;z-index:18;top:64px;right:12px;width:min(400px,calc(100vw - 24px));
+    max-height:min(70vh,640px);overflow:auto;
+    background:#26272b;border:1px solid #3a3b40;border-radius:12px;
+    padding:12px 14px;font-size:13px;line-height:1.35;
+    box-shadow:0 8px 28px rgba(0,0,0,.35);
+  }
+  #pick h3{margin:0 0 4px;font-size:14px}
+  #pick .sub{color:#a3a3ab;margin-bottom:8px}
+  #pick .prod{margin-top:10px}
+  #pick .prod-h{font-weight:600;cursor:pointer}
+  #pick .prod-h:hover{color:#fff}
+  #pick .meta{color:#a3a3ab;font-size:12px;font-weight:400}
+  .pick-row{
+    display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center;
+    min-height:44px;padding:4px 0;border-top:1px solid #35363b;cursor:pointer;
+  }
+  .pick-row .rk{
+    width:24px;height:24px;border-radius:99px;display:flex;align-items:center;justify-content:center;
+    background:#1a1b1e;font-size:12px;font-weight:700;
+  }
+  .pick-row .where{font-weight:600}
+  .pick-row .off{color:#e0b15a;font-size:12px}
+  .pick-row .q{font-weight:700;white-space:nowrap}
+  .linkbtn{
+    height:32px;padding:0 10px;border:none;border-radius:8px;background:#3a3b40;color:#e6e6e6;cursor:pointer;font-size:12px;
+  }
+  .linkbtn:hover{background:#4a4b52}
+  .flowleg{
+    display:inline-flex;align-items:center;gap:12px;height:32px;padding:0 12px;
+    border:1px solid #3a3b40;border-radius:8px;font-size:12px;color:#d7d7de;white-space:nowrap;
+    background:#1e1f23;
+  }
+  .flowleg b{font-weight:650;color:#f4f4f5}
+  .fkey{display:inline-flex;align-items:center;gap:6px}
+  .fline{
+    width:34px;height:10px;position:relative;flex:none;color:#3dcf8e;
+  }
+  .fline::before{
+    content:"";position:absolute;left:0;top:1px;width:8px;height:8px;border-radius:99px;background:currentColor;
+  }
+  .fline i{
+    position:absolute;left:6px;right:7px;top:4px;height:3px;border-radius:99px;background:currentColor;
+  }
+  .fline::after{
+    content:"";position:absolute;right:0;top:0;
+    border:5px solid transparent;border-left:8px solid currentColor;
+  }
+  .fline.in{color:#3dcf8e}
+  .fline.move{color:#4c8dff}
+  .fline.out{
+    width:auto;min-width:22px;height:18px;padding:0 7px;border-radius:99px;
+    background:#c62828;color:#fff;font-size:12px;font-weight:800;
+    display:inline-flex;align-items:center;justify-content:center;
+  }
+  .fline.out::before,.fline.out::after,.fline.out i{display:none}
+  .route-legend{
+    display:grid;grid-template-columns:auto minmax(48px,1fr) auto;gap:8px;align-items:center;
+    margin:2px 0 10px;
+  }
+  .route-end{display:flex;align-items:center;gap:8px;min-width:0}
+  .route-end b{display:block;font-size:12px;line-height:1.2}
+  .route-end .rk{
+    width:24px;height:24px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center;
+    font-size:12px;font-weight:700;flex:none;
+  }
+  .route-track{
+    height:8px;border-radius:99px;
+    background:linear-gradient(90deg,#3ecf8e 0%,#efe07a 55%,#ff7a1a 100%);
+    position:relative;
+  }
+  .route-track::after{
+    content:"";position:absolute;right:-1px;top:50%;transform:translateY(-50%);
+    border:6px solid transparent;border-left:9px solid #ff7a1a;
+  }
+  @media (max-width:800px){
+    #search{font-size:16px;max-width:none}
+    #side{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:40vh}
+    #pick{top:auto;bottom:calc(40vh + 16px);left:8px;right:8px;width:auto;max-height:28vh}
+    #detail{left:8px;right:8px;width:auto;bottom:calc(40vh + 16px)}
+  }
+
+  #map.placing{cursor:crosshair}
+  .btn.on{background:#e23b3b;color:#fff}
+  .tip{white-space:normal;max-width:360px}
+  #side{
+    position:fixed;z-index:17;top:64px;right:10px;bottom:10px;width:340px;
+    display:flex;flex-direction:column;
+    background:#26272b;border:1px solid #3a3b40;border-radius:12px;
+    box-shadow:0 8px 28px rgba(0,0,0,.35);
+  }
+  #side .tabs{display:flex;flex:none;border-bottom:1px solid #3a3b40}
+  #side .tab{
+    flex:1;height:36px;border:none;background:transparent;color:#c8c8ce;cursor:pointer;font-size:12px;
+  }
+  #side .tab.on{background:#e6e6e6;color:#1a1b1e;font-weight:700}
+  #sideBody{overflow:auto;padding:10px 12px 16px;font-size:12.5px;line-height:1.35}
+  #sideBody .sub{color:#a3a3ab;margin:0 0 8px}
+  #sideBody .empty{color:#8d8d96}
+  #sideBody .meta{color:#a3a3ab;font-size:12px}
+  #sideBody .neg{color:#ffb020}
+  #sideBody .off{color:#e0b15a}
+  #sideBody .reason{color:#f0d59a;margin-top:2px}
+  .side-row{padding:7px 0;border-top:1px solid #35363b}
+  .chip{
+    display:inline-block;margin:4px 4px 0 0;padding:2px 7px;border-radius:99px;
+    background:#1a1b1e;cursor:pointer;font-size:12px;
+  }
+  .chip.off{outline:1px dashed #e0b15a;color:#e0b15a}
+  #pick{right:362px}
+  body.side-closed #pick{right:12px}
+  .layerbtn{
+    height:32px;padding:0 10px;border:1px solid #3a3b40;border-radius:8px;
+    background:transparent;color:#c8c8ce;cursor:pointer;font-size:13px;white-space:nowrap;
+  }
+  .layerbtn.on{background:#3a2424;color:#ffb4b4;border-color:#8a3b3b}
+  .side-top{display:flex;align-items:flex-start;gap:4px}
+  #sideClose{flex:none;margin:8px 6px 0 0}
+  .facts{display:flex;flex-wrap:wrap;gap:6px;padding:10px 8px 0;flex:1}
+  .fact{
+    border:none;border-radius:99px;background:#1a1b1e;color:#e6e6e6;
+    min-height:28px;padding:4px 10px;cursor:pointer;font-size:12px;text-align:left;
+  }
+  .fact.warn{color:#ffb020}
+  .fact.miss{color:#e0b15a}
+  #side.is-closed{display:none}
+  #sideOpen{
+    position:fixed;z-index:17;top:64px;right:10px;height:40px;padding:0 14px;
+    border:none;border-radius:10px;background:#e6e6e6;color:#1a1b1e;font-weight:700;cursor:pointer;
+  }
+  #sideOpen[hidden]{display:none !important}
+  .route{font-weight:700;margin-top:2px}
+  @media (max-width:800px){
+    .bar{top:6px;left:6px;right:6px;padding:6px}
+    .mode,.layerbtn{height:36px}
+    .flowleg{display:none !important}
+    #side{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:min(46vh,420px)}
+    #sideOpen{top:auto;left:8px;right:8px;bottom:8px;height:44px}
+    #pick{right:8px}
+    body.side-closed #pick{bottom:60px}
+    #detail{max-height:32vh}
+    .status{white-space:normal}
+  }
+</style>
+</head>
+<body>
+<canvas id="map"></canvas>
+<div class="tip" id="tip"></div>
+<div class="toast" id="toast"></div>
+
+<div class="bar">
+  <div class="brand">Склад</div>
+  <div class="modes" role="group" aria-label="Режим">
+    <button type="button" id="modeStock" class="mode on">Остатки</button>
+    <button type="button" id="modeMove" class="mode">Движение</button>
+    <button type="button" id="modeAudit" class="mode">Проверка</button>
+  </div>
+  <button type="button" class="layerbtn" id="camLayer" title="Камеры в этом режиме карты">Камеры</button>
+  <div id="flowLegend" class="flowleg" hidden>
+    <b id="flowTitle">Движение загружено</b>
+    <span class="fkey"><i class="fline in"><i></i></i>Приход</span>
+    <span class="fkey"><i class="fline move"><i></i></i>Перемещение</span>
+    <span class="fkey"><i class="fline out">−</i>Расход</span>
+  </div>
+  <input id="search" type="search" placeholder="Что ищем: штрихкод, артикул, название" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Что ищем">
+  <select id="period" title="Период движений">
+    <option value="all">Всё время</option>
+    <option value="today">Сегодня</option>
+    <option value="yesterday">Вчера</option>
+    <option value="7">7 дней</option>
+    <option value="30">30 дней</option>
+    <option value="day">Дата</option>
+  </select>
+  <input type="date" id="periodDate" title="День" hidden>
+  <span class="sep"></span>
+  <button type="button" class="btn" id="addCell" title="Добавить ячейку" aria-label="Добавить ячейку"><svg class="ico" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg></button>
+  <button type="button" class="btn" id="renameCell" title="Задать адрес" aria-label="Задать адрес"><svg class="ico" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button>
+  <button type="button" class="btn" id="deleteCell" title="Удалить ячейки" aria-label="Удалить ячейки"><svg class="ico" viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg></button>
+  <button type="button" class="btn" id="pinCell" title="Закрепить" aria-label="Закрепить"><svg class="ico" viewBox="0 0 24 24"><path d="M16 9V4h1V2H7v2h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/></svg></button>
+  <button type="button" class="btn" id="addCamera" title="Поставить камеру" aria-label="Поставить камеру"><svg class="ico" viewBox="0 0 24 24"><path d="M9 4l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h1l2-2h0zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg></button>
+  <button type="button" class="btn" id="addZone" title="Поставить красную зону" aria-label="Поставить зону"><svg class="ico" viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4V4zM4 14h2v4h4v2H4v-6zm14 0h2v6h-6v-2h4v-4z"/></svg></button>
+  <span class="sep"></span>
+  <button type="button" class="btn" id="printMinus" title="Печать минусов на A4" aria-label="Печать минусов"><svg class="ico" viewBox="0 0 24 24"><path d="M19 8H5a3 3 0 0 0-3 3v6h4v4h12v-4h4v-6a3 3 0 0 0-3-3zm-3 11H8v-5h8v5zm3-7a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm-1-9H6v4h12V3z"/></svg></button>
+  <button type="button" class="btn" id="saveAll" title="Скачать изменения" aria-label="Скачать изменения"><svg class="ico" viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg></button>
+  <button type="button" class="btn" id="loadBtn" title="Загрузить остатки, движения или карту" aria-label="Загрузить"><svg class="ico" viewBox="0 0 24 24"><path d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z"/></svg></button>
+  <input type="file" id="loadFile" accept=".json,.xls,.xlsx,application/json" hidden>
+  <div class="spacer"></div>
+  <div class="status" id="status"></div>
+  <button type="button" class="btn" id="zoomOut" title="Отдалить" aria-label="Отдалить"><svg class="ico" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zM9.5 14C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14zM7 9h5v1H7z"/></svg></button>
+  <button type="button" class="btn" id="zoomIn" title="Приблизить" aria-label="Приблизить"><svg class="ico" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zM9.5 14C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/><path d="M12 10h-2v2H9v-2H7V9h2V7h1v2h2z"/></svg></button>
+  <button type="button" class="btn" id="fitBtn" title="Показать всё" aria-label="Показать всё"><svg class="ico" viewBox="0 0 24 24"><path d="M6 16h12V8H6v8zm2-6h8v4H8v-4zM7 3H3v4h2V5h2V3zm14 0h-4v2h2v2h2V3zM5 15H3v4h4v-2H5v-2zm16 0h-2v2h-2v2h4v-4z"/></svg></button>
+</div>
+
+<form class="dialog" id="dialog" hidden>
+  <div class="dialog-label" id="dialogLabel">Адрес ячейки</div>
+  <input id="cellAddr" type="text" placeholder="Например, B12-01" autocomplete="off" spellcheck="false">
+  <button type="submit" class="textbtn">Готово</button>
+  <button type="button" class="btn" id="dialogCancel" title="Закрыть" aria-label="Закрыть"><svg class="ico" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+</form>
+<aside id="detail" hidden></aside>
+<aside id="pick" hidden></aside>
+<aside id="side">
+  <div class="side-top">
+    <div id="sideFacts" class="facts"></div>
+    <button type="button" class="btn" id="sideClose" title="Свернуть панель" aria-label="Свернуть панель"><svg class="ico" viewBox="0 0 24 24"><path d="M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z"/></svg></button>
+  </div>
+  <div class="tabs">
+    <button type="button" class="tab on" data-tab="report">Отчёт</button>
+    <button type="button" class="tab" data-tab="audit">Проверка</button>
+  </div>
+  <div id="sideBody"></div>
+</aside>
+<button type="button" id="sideOpen" hidden>Данные</button>
+
+<script src="layout.js"></script>
+<script src="stock.js"></script>
+<script src="movements.js"></script>
+<script>
+
+const $ = s => document.querySelector(s);
+const canvas = $('#map');
+const tip = $('#tip');
+
+/* ================================================================
+   ДЕФОЛТНЫЙ СПИСОК ЯЧЕЕК
+   ================================================================ */
+const DEFAULT_CELLS = `
+B10-15 B10-16 B10-17 B10-18 B10-19 B1-02 B10-20 B10-22 B10-23 B10-24 B10-25 B10-26 B10-27 B10-28 B10-29
+B1-03 B10-30 B10-31 B10-32 B10-34 B10-35 B10-36 B10-37 B10-38 B10-39 B1-04 B10-40 B10-41 B10-42 B10-43
+B10-45 B10-46 B10-47 B10-48 B10-49 B1-05 B10-50 B10-51 B10-52 B10-53 B10-54 B10-56 B10-57 B10-58 B10-59
+B1-06 B10-60 B1-07 B1-08 B1-09 B1-10 B1-11 B11-18 B11-19 B1-12 B11-20 B11-21 B11-22 B11-23 B11-24
+B11-25 B11-26 B11-27 B11-28 B11-29 B1-13 B11-30 B11-31 B11-35 B11-36 B11-37 B11-38 B11-39 B1-14 B11-40
+B11-41 B11-42 B11-43 B11-44 B11-45 B11-46 B11-47 B11-48 B11-49 B1-15 B11-50 B11-51 B11-52 B11-53 B11-54
+B11-55 B11-56 B11-57 B11-58 B11-59 B1-16 B11-60 B1-17 B1-18 B1-19 B1-20 B1-21 B1-22 B1-23 B1-24
+B1-25 B1-26 B1-27 B1-28 B172 B188 B2-01 B2-02 B2-03 B2-04 B2-05 B2-06 B2-07 B2-08 B2-09
+B2-10 B2-11 B2-12 B2-13 B2-14 B2-15 B2-16 B2-17 B2-18 B2-19 B2-20 B2-21 B2-22 B2-23 B2-24
+B2-25 B2-26 B2-27 B3-01 B3-02 B3-03 B3-04 B3-05 B3-06 B3-07 B3-08 B3-09 B3-10 B3-11 B3-12
+B3-13 B3-14 B3-15 B3-16 B3-17 B3-18 B3-19 B3-20 B3-21 B3-22 B3-23 B3-24 B3-25 B3-26 B3-27
+B4-15 B4-16 B4-17 B4-18 B4-19 B4-20 B4-22 B4-23 B4-24 B4-25 B4-26 B4-27 B4-28 B4-29 B4-30
+B4-31 B4-32 B4-34 B4-35 B4-36 B4-37 B4-38 B4-39 B4-40 B4-41 B4-42 B4-43 B4-45 B4-46 B4-47
+B4-48 B4-49 B4-50 B4-51 B4-52 B4-53 B4-54 B4-56 B4-57 B4-58 B4-59 B4-60 B5-15 B5-16 B5-17
+B5-18 B5-19 B5-20 B5-22 B5-23 B5-24 B5-25 B5-26 B5-27 B5-28 B5-29 B5-30 B5-31 B5-32 B5-34
+B5-35 B5-36 B5-37 B5-38 B5-39 B5-40 B5-41 B5-42 B5-43 B5-45 B5-46 B5-47 B5-48 B5-49 B5-50
+B5-51 B5-52 B5-53 B5-54 B5-56 B5-57 B5-58 B5-59 B5-60 B6-15 B6-16 B6-17 B6-18 B6-19 B6-20
+B6-22 B6-23 B6-24 B6-25 B6-26 B6-27 B6-28 B6-29 B6-30 B6-31 B6-32 B6-34 B6-35 B6-36 B6-37
+B6-38 B6-39 B6-40 B6-41 B6-42 B6-43 B6-45 B6-46 B6-47 B6-48 B6-49 B6-50 B6-51 B6-52 B6-53
+B6-54 B6-56 B6-57 B6-58 B6-59 B6-60 B7-15 B7-16 B7-17 B7-18 B7-19 B7-20 B7-22 B7-23 B7-24
+B7-25 B7-26 B7-27 B7-28 B7-29 B7-30 B7-31 B7-32 B7-34 B7-35 B7-36 B7-37 B7-38 B7-39 B7-40
+B7-41 B7-42 B7-43 B7-45 B7-46 B7-47 B7-48 B7-49 B7-50 B7-51 B7-52 B7-53 B7-54 B7-56 B7-57
+B7-58 B7-59 B7-60 B8/1-15 B8/1-16 B8/1-17 B8/1-19 B8/1-20 B8/1-22 B8/1-23 B8/1-24 B8/1-26 B8/1-27 B8/1-28
+B8/1-30 B8/1-31 B8/1-34 B8/1-35 B8/1-37 B8/1-38 B8/1-40 B8/1-41 B8/1-42 B8/1-45 B8/1-47 B8/1-48 B8/1-49
+B8/1-51 B8/1-52 B8/1-53 B8/1-56 B8/1-58 B8/1-59 B8/1-60 B8-15 B8-16 B8-17 B8-18 B8-19 B8-20
+B8-22 B8-23 B8-24 B8-25 B8-26 B8-27 B8-28 B8-29 B8-30 B8-31 B8-32 B8-34 B8-35 B8-36 B8-37
+B8-38 B8-39 B8-40 B8-41 B8-42 B8-43 B8-45 B8-46 B8-47 B8-48 B8-49 B8-50 B8-51 B8-52 B8-53
+B8-54 B8-56 B8-57 B8-58 B8-59 B8-60 B9-15 B9-16 B9-17 B9-18 B9-19 B9-20 B9-22 B9-23 B9-24
+B9-25 B9-26 B9-27 B9-28 B9-29 B9-30 B9-31 B9-32 B9-34 B9-35 B9-36 B9-37 B9-38 B9-39 B9-40
+B9-41 B9-42 B9-43 B9-45 B9-46 B9-47 B9-48 B9-49 B9-50 B9-51 B9-52 B9-53 B9-54 B9-56 B9-57
+B9-58 B9-59 B9-60 B1-01
+`.split(/\s+/).filter(Boolean);
+
+/* ================================================================
+   СОСТОЯНИЕ
+   ================================================================ */
+const STATE = {
+  items: [],
+  flow: [],
+  stock: [],
+  cellList: DEFAULT_CELLS.slice(),
+  palletCount: 0,
+  removed: new Set(),
+  selectedCells: new Set(),
+  hoveredCell: null,
+  hoveredEdgeIdx: -1,
+  mapMode: 'stock',
+  stage: 'stock',
+  cameras: [],
+  zones: [],
+  sideTab: 'report',
+  sideOpen: true,
+  camStock: true,
+  camMove: false,
+  camAudit: true,
+  pickedEdge: null,
+  markerSel: null,
+  _touch: 0,
+  query: '',
+  showEdges: true,
+  period: 'all',
+  _rev: 0,
+};
+
+const CELL_OFFSETS = {};
+const FLOW_POS = {};
+const FLOW_W = 156, FLOW_H = 58;
+const VIEW = { scale: 1, tx: 0, ty: 0 };
+const MIN_ZOOM = 0.04;
+const MAX_ZOOM = 48;
+
+/* ================================================================
+   ПАРСИНГ ЯЧЕЙКИ
+   ================================================================ */
+function parseCell(code){
+  const s = String(code||'').trim();
+  let m = s.match(/^([A-Za-zА-Яа-я]+)(\d+)-(\d+)-(\d+)$/);
+  if (m){
+    const line = m[1].toUpperCase() + m[2] + '-' + m[3];
+    return {line, slot:+m[4], special:false, raw:s};
+  }
+  m = s.match(/^([A-Za-zА-Яа-я]+)(\d+)(?:\/(\d+))?-(\d+)$/);
+  if (m){
+    const line = m[1].toUpperCase() + m[2] + (m[3] ? '/'+m[3] : '');
+    return {line, slot: +m[4], special: false, raw: s};
+  }
+  m = s.match(/^([A-Za-zА-Яа-я]+)(\d+)$/);
+  if (m) return {line: 'Спец', slot: 0, special: true, raw: s};
+  m = s.match(/^ПМ-(\d+)-(\d+)$/);
+  if (m) return {line: 'Паллеты L'+m[1], slot: +m[2], special: false, raw: s};
+  return {line: 'Прочее', slot: 0, special: true, raw: s};
+}
+
+function cellStats(cell){
+  let inQ=0, outQ=0, end=0, ops=0;
+  STATE.items.forEach(x=>{
+    if (x.cell !== cell) return;
+    inQ += x.qIn; outQ += x.qOut; ops++; end = x.qEnd;
+  });
+  return {inQ, outQ, end, ops};
+}
+
+function lineOfCell(cell){
+  const p = parseCell(cell);
+  return p.special ? 'Спец/Прочее' : p.line;
+}
+
+/* ================================================================
+   РЁБРА ДВИЖЕНИЯ
+   ================================================================ */
+const IN_NODE = 'Приход', OUT_NODE = 'Расход';
+
+function buildFlow(items){
+  const map = new Map();
+  items.forEach(x=>{
+    if (!map.has(x.reg)) map.set(x.reg, {reg:x.reg, date:x.date, type:x.type, moves:[]});
+    const g = map.get(x.reg);
+    g.moves.push({cell:x.cell, in:x.qIn, out:x.qOut, name:x.name || '', article:x.article || '', barcode:x.barcode || ''});
+    if (x.type==='in') g.type='in';
+    else if (x.type==='out' && g.type!=='in') g.type='out';
+  });
+  const arr = [...map.values()].sort((a,b)=>{
+    const da = a.date ? a.date.d.split('.').reverse().join('')+a.date.t : '';
+    const db = b.date ? b.date.d.split('.').reverse().join('')+b.date.t : '';
+    return da.localeCompare(db);
+  });
+  const edges = [];
+  arr.forEach(g=>{
+    const outs = g.moves.filter(m=>m.out>0 && m.cell);
+    const ins = g.moves.filter(m=>m.in>0 && m.cell);
+    const qty = Math.max(0, ...g.moves.map(m=>Math.max(m.in,m.out)));
+    if (outs.length && ins.length){
+      if (outs.length===1 && ins.length===1){
+        edges.push({from: outs[0].cell, to: ins[0].cell, qty:Math.max(outs[0].out, ins[0].in),
+                    type:'move', reg:g.reg, date:g.date, name:outs[0].name || ins[0].name || '',
+                    article:outs[0].article || ins[0].article || '', barcode:outs[0].barcode || ins[0].barcode || ''});
+      } else {
+        const per = qty / Math.max(1, Math.min(outs.length, ins.length));
+        outs.forEach(o => ins.forEach(i2 => {
+          edges.push({from: o.cell, to: i2.cell, qty:Math.round(per)||1,
+                      type:'move', reg:g.reg, date:g.date, name:o.name || i2.name || '',
+                      article:o.article || i2.article || '', barcode:o.barcode || i2.barcode || ''});
+        }));
+      }
+    } else if (outs.length){
+      outs.forEach(o => edges.push({from: o.cell, to: OUT_NODE, qty:o.out, type:'out', reg:g.reg, date:g.date, name:o.name || '', article:o.article || '', barcode:o.barcode || ''}));
+    } else if (ins.length){
+      ins.forEach(i2 => edges.push({from: IN_NODE, to: i2.cell, qty:i2.in, type:'in', reg:g.reg, date:g.date, name:i2.name || '', article:i2.article || '', barcode:i2.barcode || ''}));
+    }
+  });
+  return edges;
+}
+
+function extractDate(reg){
+  const m = String(reg || '').match(/(\d{2}\.\d{2}\.\d{4})(?:\s+(\d{1,2}:\d{2}(?::\d{2})?))?/);
+  if (!m) return null;
+  let t = '';
+  if (m[2]){
+    const p = m[2].split(':');
+    if (p.length === 2) p.push('00');
+    t = p.map(x => x.padStart(2, '0')).join(':');
+  }
+  return {d:m[1], t};
+}
+
+/* ================================================================
+   НОРМАЛИЗАЦИЯ
+   ================================================================ */
+function cleanCell(v){
+  return (v ?? '').toString()
+    .replace(/\u00A0/g, ' ')
+    .replace(/\u2007/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function norm(v){ return cleanCell(v); }
+function num(v){
+  if (v === null || v === undefined) return 0;
+  const s = String(v)
+    .replace(/\u00A0/g,' ')
+    .replace(/\s+/g,'')
+    .replace(',', '.')
+    .replace(/[^\d.\-]/g,'');
+  const n = parseFloat(s);
+  return isNaN(n) ? 0 : n;
+}
+
+const HEADER_WORDS = ['ячейка','регистратор'];
+function isHeaderRow(row){
+  const cells = row.map(v => cleanCell(v).toLowerCase());
+  return HEADER_WORDS.every(w => cells.some(c => c === w));
+}
+function findHeaderRow(rows){
+  for (let i=0;i<rows.length;i++){
+    if (isHeaderRow(rows[i] || [])) return i;
+  }
+  return -1;
+}
+function findCol(header, ...names){
+  const nh = header.map(v => cleanCell(v).toLowerCase().replace(/\s+/g,' '));
+  for (const name of names){
+    const n = name.toLowerCase().replace(/\s+/g,' ');
+    const i = nh.indexOf(n); if (i >= 0) return i;
+  }
+  for (const name of names){
+    const n = name.toLowerCase().replace(/\s+/g,' ');
+    const i = nh.findIndex(h => h.includes(n)); if (i >= 0) return i;
+  }
+  return -1;
+}
+
+function isServiceRow(cells){
+  const first = cleanCell(cells[0] || '');
+  const joined = cells.map(cleanCell).join(' ').toLowerCase();
+  if (!first && cells.every(c => !cleanCell(c))) return true;
+  if (/^отбор\s*:/i.test(first)) return true;
+  if (/^контрагент$/i.test(first)) return true;
+  if (/^артикул$/i.test(first)) return true;
+  if (/^склад$/i.test(first)) return true;
+  if (/^ооо\s+"/i.test(first)) return true;
+  if (/^\d{4}-\d+/.test(first) && /утяжел|номенклатура/i.test(joined)) return true;
+  if (/^склад\s+ижорский$/i.test(first)) return true;
+  return false;
+}
+
+function movementScale(items){
+  const vals = [];
+  items.forEach(it => ['qIn', 'qOut', 'qStart', 'qEnd'].forEach(k => { if (it[k]) vals.push(it[k]); }));
+  if (vals.length < 2) return 1;
+  if (!vals.every(v => Math.abs(v - Math.round(v)) < 1e-6)) return 1;
+  if (!vals.every(v => Math.abs(Math.round(v)) % 1000 === 0)) return 1;
+  if (Math.min(...vals.map(v => Math.abs(v))) < 1000) return 1;
+  return 1000;
+}
+function parseMovement(rows){
+  const headerIdx = findHeaderRow(rows);
+  if (headerIdx < 0) return {error:'Не найдена строка заголовков («Ячейка» и «Регистратор»).'};
+  const header = rows[headerIdx] || [];
+  const idx = {
+    cell:  findCol(header, 'Ячейка'),
+    reg:   findCol(header, 'Регистратор'),
+    start: findCol(header, 'Количество Начальный остаток', 'Начальный остаток'),
+    in:    findCol(header, 'Количество Приход', 'Приход'),
+    out:   findCol(header, 'Количество Расход', 'Расход'),
+    end:   findCol(header, 'Количество Конечный остаток', 'Конечный остаток'),
+    barcode: findCol(header, 'Штрихкод'),
+    volume: findCol(header, 'Объем м3', 'Объём м3'),
+  };
+  if (idx.cell < 0 || idx.reg < 0) return {error:'В заголовке нет колонок «Ячейка» / «Регистратор».'};
+
+  const items = [];
+  let contractor = '', article = '', name = '', warehouse = '';
+  for (let i = headerIdx + 1; i < rows.length; i++){
+    const r = rows[i] || [];
+    if (r.every(c => !cleanCell(c))) continue;
+    const reg = cleanCell(r[idx.reg]);
+    const cell = cleanCell(r[idx.cell]);
+    if (!reg){
+      const head = cleanCell(r[0]);
+      const nom = cleanCell(r[3]);
+      if (!head) continue;
+      if (/^отбор\s*:/i.test(head)) continue;
+      if (/^склад(?:\s|$)/i.test(head)){ warehouse = head; continue; }
+      if (nom){ article = head; name = nom; continue; }
+      contractor = head;
+      continue;
+    }
+    if (!cell) continue;
+    if (!/\d{2}\.\d{2}\.\d{4}/.test(reg) && !/^(поступлен|лист подбора|комплектац|перемещен|списан|реализац)/i.test(reg)) continue;
+
+    let type = 'move';
+    if (/поступлен/i.test(reg)) type = 'in';
+    else if (/комплектац|списан|реализац/i.test(reg)) type = 'out';
+    else if (/перемещен|лист подбора/i.test(reg)) type = 'move';
+    const docType = (reg.match(/^(.+?)\s+\d/) || [, reg.split(' ')[0] || reg])[1];
+
+    items.push({
+      reg, docType, cell, type,
+      name, article, warehouse, contractor,
+      barcode: idx.barcode >= 0 ? asBarcode(r[idx.barcode]) : '',
+      volume: idx.volume >= 0 ? num(r[idx.volume]) : 0,
+      qIn:    idx.in    >= 0 ? num(r[idx.in])    : 0,
+      qOut:   idx.out   >= 0 ? num(r[idx.out])   : 0,
+      qStart: idx.start >= 0 ? num(r[idx.start]) : 0,
+      qEnd:   idx.end   >= 0 ? num(r[idx.end])   : 0,
+      date: extractDate(reg),
+    });
+  }
+  const scale = movementScale(items);
+  if (scale > 1){
+    items.forEach(it => {
+      it.qIn /= scale; it.qOut /= scale; it.qStart /= scale; it.qEnd /= scale;
+    });
+  }
+  return {items};
+}
+
+/* ================================================================
+   ВВОД
+   ================================================================ */
+document.addEventListener('paste', e => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  const dt = e.clipboardData; if (!dt) return;
+
+  for (const it of dt.items){
+    if (it.kind === 'file'){
+      const f = it.getAsFile();
+      if (f){ readFile(f); e.preventDefault(); return; }
+    }
+  }
+
+  const html = dt.getData('text/html');
+  const text = dt.getData('text/plain');
+
+  let rows = null, src = '';
+  if (html && /<table/i.test(html)){
+    rows = parseHtmlTable(html);
+    src = 'HTML';
+  }
+  if ((!rows || rows.length < 3) && text){
+    const textRows = parsePlainText(text);
+    if (!rows || textRows.length > rows.length){
+      rows = textRows; src = 'TEXT';
+    }
+  }
+  if (!rows || !rows.length){
+    toast('Пустой буфер. Скопируйте таблицу из Excel/1С и нажмите Ctrl+V.', 'warn');
+    return;
+  }
+  handleRows(rows, `Буфер: ${src}, строк ${rows.length}`);
+  e.preventDefault();
+});
+
+function parsePlainText(text){
+  const lines = text.split(/\r?\n/);
+  const splitters = [
+    l => l.split('\t'),
+    l => l.split(/\s{2,}/),
+    l => l.split(';'),
+  ];
+  let best = null, bestCount = -1;
+  for (const split of splitters){
+    const rows = lines.map(l => split(l).map(cleanCell));
+    const hi = findHeaderRow(rows);
+    if (hi >= 0){
+      const n = rows.length - hi - 1;
+      if (n > bestCount){ bestCount = n; best = rows; }
+    }
+  }
+  if (best) return best;
+  return lines.map(l => l.split('\t').map(cleanCell));
+}
+
+function readFile(file){
+  const name = file.name || '';
+  if (/\.(txt|csv)$/i.test(name)){
+    const r = new FileReader();
+    r.onload = ev => handleRows(parsePlainText(String(ev.target.result)), `Файл ${name}`);
+    r.readAsText(file); return;
+  }
+  if (/\.json$/i.test(name)){
+    const r = new FileReader();
+    r.onload = ev => loadJSON(String(ev.target.result));
+    r.readAsText(file); return;
+  }
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const wb = XLSX.read(ev.target.result, {type:'array'});
+      const found = [];
+      wb.SheetNames.forEach(sheetName => {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], {header:1, defval:'', raw:false});
+        const kind = classifyTable(rows);
+        if (kind) found.push({sheetName, rows, kind});
+      });
+      const stocks = found.filter(t => t.kind === 'stock');
+      const moves = found.filter(t => t.kind === 'move');
+      if (stocks.length && moves.length){
+        stocks.forEach(t => {
+          const stock = parseStock(t.rows);
+          if (stock && !stock.error && stock.items) setStock(stock.items, false, name + ' / ' + t.sheetName);
+        });
+        moves.forEach(t => {
+          const data = parseMovement(t.rows);
+          if (data && data.items && data.items.length){
+            STATE.items = data.items;
+            STATE.flow = buildFlow(data.items);
+          }
+        });
+        touchData();
+        autosaveData();
+        STATE.stage = 'stock';
+        syncStageUI();
+        renderMap();
+        toast('В файле и остатки, и движения — загружены раздельно');
+        return;
+      }
+      if (found.length === 1){
+        const t = found[0];
+        handleRows(t.rows, 'Файл ' + name + ' / ' + t.sheetName);
+        return;
+      }
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(sheet, {header:1, defval:'', raw:false});
+      handleRows(rows, 'Файл ' + name);
+    } catch(err){
+      toast('Ошибка чтения файла: ' + err.message, 'err');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function parseHtmlTable(html){
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const table = doc.querySelector('table');
+  if (!table) return null;
+  const rows = [];
+  table.querySelectorAll('tr').forEach(tr => {
+    const cells = [...tr.querySelectorAll('th,td')].map(td =>
+      (td.innerText || '').replace(/\u00A0/g,' ').trim()
+    );
+    if (cells.length) rows.push(cells);
+  });
+  return rows;
+}
+
+const HOMO = {A:'A',А:'A',B:'B',В:'B',C:'C',С:'C',E:'E',Е:'E',H:'H',Н:'H',K:'K',К:'K',M:'M',М:'M',O:'O',О:'O',P:'P',Р:'P',T:'T',Т:'T',X:'X',Х:'X',Y:'Y',У:'Y'};
+function cellKey(s){
+  return cleanCell(s).toUpperCase().replace(/[A-ZА-ЯЁ]/g, ch => HOMO[ch] || ch);
+}
+function ruNumber(v){
+  if (typeof v === 'number' && isFinite(v)) return v;
+  let s = String(v ?? '').replace(/\u00A0/g, ' ').trim();
+  if (!s) return 0;
+  s = s.replace(/\s/g, '');
+  if (s.includes(',') && !s.includes('.')) s = s.replace(',', '.');
+  const n = parseFloat(s.replace(/[^\d.\-]/g, ''));
+  return isNaN(n) ? 0 : n;
+}
+function asBarcode(v){
+  if (typeof v === 'number' && isFinite(v)) return String(Math.round(v));
+  return cleanCell(v).replace(/\s/g, '');
+}
+function stockColumns(rows){
+  const limit = Math.min(rows.length, 40);
+  let barcode = -1, article = -1, cell = -1, qty = -1, volume = -1;
+  for (let i = 0; i < limit; i++){
+    const r = rows[i] || [];
+    for (let c = 0; c < r.length; c++){
+      const t = cleanCell(r[c]).toLowerCase().replace(/\s+/g, ' ');
+      if (!t) continue;
+      if (t === 'штрихкод' || t.startsWith('штрихкод ')) barcode = c;
+      else if (t === 'артикул' || t.startsWith('артикул ')) article = c;
+      else if (t === 'ячейка' || t.startsWith('ячейка ')) cell = c;
+      else if (t.includes('количество') && t.includes('остат')) qty = c;
+      else if ((t.includes('объем') || t.includes('объём')) && t.includes('остат')) volume = c;
+    }
+  }
+  if (barcode < 0 || article < 0 || cell < 0) return null;
+  if (qty < 0) qty = Math.max(barcode, article, cell) + 1;
+  return {barcode, article, cell, qty, volume};
+}
+function parseStock(rows){
+  const col = stockColumns(rows);
+  if (!col) return null;
+  const textOf = (r) => cleanCell(r[col.barcode] || r[0] || '');
+  const kindOf = (r) => {
+    if (!r || !r.some(v => cleanCell(v))) return 'empty';
+    const text = textOf(r);
+    const low = text.toLowerCase();
+    if (/^итого(?:\s|$)/.test(low)) return 'total';
+    if (/^(параметры|отбор)(?:\s|:|$)/.test(low)) return 'empty';
+    if (/^(контрагент|номенклатура|склад|штрихкод|артикул|ячейка)$/.test(low)) return 'empty';
+    const barcode = asBarcode(r[col.barcode]);
+    const cell = cleanCell(r[col.cell]);
+    if (/^\d{8,14}$/.test(barcode) && cell) return 'detail';
+    if (/^склад(?:\s|$)/.test(low)) return 'warehouse';
+    if (text) return 'group';
+    return 'empty';
+  };
+  const nextKind = (i) => {
+    for (let j = i + 1; j < rows.length; j++){
+      const k = kindOf(rows[j]);
+      if (k !== 'empty') return k;
+    }
+    return 'empty';
+  };
+  const items = [];
+  let contractor = '', name = '', warehouse = '';
+  for (let i = 0; i < rows.length; i++){
+    const r = rows[i] || [];
+    const kind = kindOf(r);
+    if (kind === 'empty') continue;
+    if (kind === 'total') break;
+    if (kind === 'warehouse'){ warehouse = textOf(r); continue; }
+    if (kind === 'group'){
+      const text = textOf(r);
+      if (nextKind(i) === 'group'){ contractor = text; name = ''; warehouse = ''; }
+      else name = text;
+      continue;
+    }
+    const cell = cleanCell(r[col.cell]);
+    if (!cell) continue;
+    items.push({
+      cell, name,
+      article: cleanCell(r[col.article]),
+      barcode: asBarcode(r[col.barcode]),
+      qty: ruNumber(r[col.qty]),
+      volume: col.volume >= 0 ? ruNumber(r[col.volume]) : 0,
+      warehouse, contractor,
+    });
+  }
+  if (!items.length) return {error:'В остатках нет строк со штрихкодом и ячейкой.'};
+  let total = null;
+  for (let i = rows.length - 1; i >= 0; i--){
+    if (/^итого(?:\s|$)/.test(cleanCell(rows[i][0] || '').toLowerCase())){
+      total = ruNumber(rows[i][col.qty]);
+      break;
+    }
+  }
+  const rawSum = items.reduce((s, it) => s + it.qty, 0);
+  if (total && rawSum){
+    const ratio = rawSum / total;
+    const rounded = Math.round(ratio);
+    if (rounded >= 10 && Math.abs(ratio - rounded) / rounded < 0.002 && rounded % 10 === 0){
+      items.forEach(it => { it.qty = it.qty / rounded; });
+    }
+  }
+  return {items};
+}
+function mergeStock(items){
+  const map = new Map();
+  (items || []).forEach(it => {
+    if (!it || !it.cell) return;
+    const barcode = asBarcode(it.barcode);
+    const article = cleanCell(it.article);
+    const cell = cleanCell(it.cell);
+    const k = cellKey(cell) + '\n' + barcode + '\n' + article;
+    const prev = map.get(k);
+    const qty = Number(it.qty) || 0;
+    const volume = Number(it.volume) || 0;
+    if (!prev){
+      map.set(k, {
+        cell, name: cleanCell(it.name), article, barcode, qty, volume,
+        warehouse: cleanCell(it.warehouse), contractor: cleanCell(it.contractor),
+      });
+    } else {
+      prev.qty += qty;
+      prev.volume += volume;
+      if (!prev.name && it.name) prev.name = cleanCell(it.name);
+    }
+  });
+  return [...map.values()];
+}
+function cellKeyIndex(){
+  const m = new Map();
+  getAllCells().forEach(c => { if (!m.has(cellKey(c))) m.set(cellKey(c), c); });
+  return m;
+}
+let stockCache = null;
+function stockIndex(){
+  if (stockCache && stockCache.stock === STATE.stock && stockCache.rev === STATE._rev) return stockCache.map;
+  const map = new Map();
+  STATE.stock.forEach(it => {
+    const k = cellKey(it.cell);
+    let g = map.get(k);
+    if (!g){ g = {qty:0, lines:[]}; map.set(k, g); }
+    g.qty += Number(it.qty) || 0;
+    g.lines.push(it);
+  });
+  for (const g of map.values()) g.lines.sort((a, b) => a.qty - b.qty || String(a.name).localeCompare(String(b.name), 'ru'));
+  stockCache = {stock: STATE.stock, rev: STATE._rev, map};
+  return map;
+}
+let searchCache = null;
+function searchModel(){
+  const q = String(STATE.query || '').trim();
+  if (q.length < 2) return null;
+  if (searchCache && searchCache.q === q && searchCache.stock === STATE.stock) return searchCache.model;
+  const tokens = q.toLowerCase().replace(/ё/g, 'е').split(/\s+/).filter(Boolean);
+  const groups = new Map();
+  STATE.stock.forEach(it => {
+    const hay = (it.name + ' ' + it.article + ' ' + it.barcode).toLowerCase().replace(/ё/g, 'е');
+    if (!tokens.every(t => hay.includes(t))) return;
+    const pk = it.barcode + '\n' + it.article + '\n' + it.name;
+    if (!groups.has(pk)) groups.set(pk, {name:it.name, article:it.article, barcode:it.barcode, lines:[]});
+    const g = groups.get(pk);
+    const key = cellKey(it.cell);
+    const prev = g.lines.find(l => l.key === key);
+    if (prev) prev.qty += Number(it.qty) || 0;
+    else g.lines.push({cell:it.cell, key, qty:Number(it.qty) || 0});
+  });
+  const products = [...groups.values()];
+  products.forEach(p => {
+    p.lines.sort((a, b) => a.qty - b.qty || a.cell.localeCompare(b.cell, 'ru', {numeric:true}));
+    const qs = p.lines.map(l => l.qty);
+    const min = qs.length ? Math.min(...qs) : 0;
+    const max = qs.length ? Math.max(...qs) : 0;
+    p.min = min;
+    p.max = max;
+    p.lines.forEach((l, i) => {
+      l.rank = i + 1;
+      l.t = max === min ? 0 : (l.qty - min) / (max - min);
+    });
+  });
+  products.sort((a, b) => (a.min - b.min) || String(a.name).localeCompare(String(b.name), 'ru'));
+  const model = {products};
+  searchCache = {q, stock: STATE.stock, model};
+  return model;
+}
+function setStock(items, announce, src){
+  STATE.stock = mergeStock(items);
+  stockCache = null;
+  searchCache = null;
+  autosaveStock();
+  if (announce){
+    const keys = new Set(STATE.stock.map(it => cellKey(it.cell)));
+    const idx = cellKeyIndex();
+    let on = 0;
+    keys.forEach(k => { if (idx.has(k)) on++; });
+    touchData();
+    let msg = 'Таблица остатков: ' + STATE.stock.length + ' поз. · ячеек ' + keys.size + ' · на карте ' + on;
+    if (keys.size > on) msg += ' · другой склад ' + (keys.size - on);
+    toast(msg + (src ? ' · ' + src : ''));
+  }
+  renderMap();
+}
+
+function handleRows(rows, src){
+  if (!rows || !rows.length){ toast('Пустой буфер', 'warn'); return; }
+
+  const kind = classifyTable(rows);
+  if (kind === 'move'){
+    const data = parseMovement(rows);
+    if (data.error){ toast(data.error, 'err'); return; }
+    if (!data.items.length){
+      toast('Таблица движений (' + src + ') без строк. Скопируйте таблицу вместе с данными.', 'warn');
+      return;
+    }
+    STATE.items = data.items;
+    STATE.flow = buildFlow(data.items);
+    STATE.stage = 'move';
+    touchData();
+    syncStageUI();
+    autosaveData();
+    flashBadge('Движений: ' + data.items.length);
+    toast('Таблица движений: ' + data.items.length + ' строк · ' + src);
+    renderMap();
+    return;
+  }
+
+  if (kind === 'stock'){
+    const stock = parseStock(rows);
+    if (!stock){ toast('Таблица похожа на остатки, но строки не разобрались (' + src + ')', 'warn'); return; }
+    if (stock.error){ toast(stock.error, 'err'); return; }
+    STATE.stage = 'stock';
+    syncStageUI();
+    setStock(stock.items, true, src);
+    return;
+  }
+
+  const firstCol = rows.map(r => norm(r[0])).filter(Boolean);
+  if (!firstCol.length){ toast('Пустой буфер', 'warn'); return; }
+
+  const palletMatches = firstCol.filter(v => v.toLowerCase() === 'паллет-место').length;
+  if (palletMatches >= Math.max(5, firstCol.length*0.8)){
+    STATE.palletCount = palletMatches;
+    STATE.cellList = []; STATE.items = []; STATE.flow = [];
+    Object.keys(CELL_OFFSETS).forEach(k => delete CELL_OFFSETS[k]);
+    STATE.selectedCells.clear();
+    autosaveLayout();
+    flashBadge(`Паллетомест: ${palletMatches}`);
+    toast(`Построена сетка паллетомест: ${palletMatches}`);
+    renderMap();
+    return;
+  }
+
+  const cellRe = /^[A-Za-zА-Яа-я]+\d+([-/]\d+)?([-/]\d+)?$/;
+  const looksLikeCells = firstCol.filter(v => cellRe.test(v.replace(/\s+/g,''))).length >= firstCol.length*0.7;
+  if (looksLikeCells){
+    STATE.palletCount = 0;
+    STATE.cellList = firstCol;
+    STATE.items = []; STATE.flow = [];
+    Object.keys(CELL_OFFSETS).forEach(k => delete CELL_OFFSETS[k]);
+    STATE.selectedCells.clear();
+    autosaveLayout();
+    flashBadge(`Ячеек: ${firstCol.length}`);
+    toast(`Карта перестроена: ${firstCol.length} ячеек`);
+    renderMap();
+    return;
+  }
+  flashBadge('Формат не распознан');
+  toast(`Не понял формат (${src}). Первые строки: ${rows.slice(0,3).map(r=>r.slice(0,4).join(' | ')).join(' ⏎ ')}`, 'warn');
+}
+
+function flashBadge(msg){ toast(msg); }
+
+function naturalCompare(a, b){
+  return String(a).localeCompare(String(b), 'ru', {numeric:true});
+}
+
+function buildGrid(){
+  const cells = getAllCells();
+  const byLine = new Map();
+  cells.forEach(c => {
+    const p = parseCell(c);
+    if (!byLine.has(p.line)) byLine.set(p.line, []);
+    byLine.get(p.line).push({cell:c, ...p});
+  });
+  const arr = [...byLine.entries()].map(([line, list]) => {
+    list.sort((a, b) => naturalCompare(a.raw, b.raw));
+    return {line, cells:list};
+  });
+  const order = (line) => {
+    const m = line.match(/^B(\d+)(?:\/(\d+))?$/);
+    if (m) return +m[1] * 100 + (m[2] ? +m[2] : 0);
+    if (line.startsWith('Паллеты')) return 8000 + (+line.replace(/\D/g, '') || 0);
+    if (line.startsWith('Спец')) return 9998;
+    if (line.startsWith('Прочее')) return 9999;
+    return 9000;
+  };
+  arr.sort((a, b) => order(a.line) - order(b.line) || naturalCompare(a.line, b.line));
+  return arr;
+}
+
+let layoutGeom = 'fixed';
+let geomExpanded = false;
+const CELL = {w:148, h:58, gapX:16, gapY:20, padX:40, padY:96};
+
+function computeLayout(){
+  const grid = buildGrid();
+  const {w, h, gapX, gapY, padX, padY} = CELL;
+  const base = {};
+  grid.forEach((g, li) => {
+    const y = padY + li * (h + gapY);
+    g.cells.forEach((c, ci) => {
+      const x = padX + ci * (w + gapX);
+      base[c.cell] = {x, y, w, h, line:g.line, slot:c.slot};
+    });
+  });
+  return {grid, base};
+}
+function frameReadable(){
+  const {base} = computeLayout();
+  let minX = Infinity, minY = Infinity;
+  Object.entries(base).forEach(([c, b]) => {
+    const o = CELL_OFFSETS[c] || {dx:0, dy:0};
+    minX = Math.min(minX, b.x + o.dx);
+    minY = Math.min(minY, b.y + o.dy);
+  });
+  if (!isFinite(minX)) return;
+  VIEW.scale = 1;
+  VIEW.tx = 28 - minX;
+  VIEW.ty = 84 - minY;
+}
+function expandLegacyToFixed(){
+  const W = window.innerWidth || 1280;
+  const H = window.innerHeight || 800;
+  const old = computeLegacyLayout(W, H);
+  const sample = Object.values(old.base)[0];
+  const oldW = sample ? sample.w : 28;
+  const oldH = sample ? sample.h : 22;
+  const kX = CELL.w / Math.max(14, oldW);
+  const kY = CELL.h / Math.max(16, oldH);
+  let minX = Infinity, minY = Infinity;
+  const pts = {};
+  Object.entries(old.base).forEach(([c, b]) => {
+    const o = CELL_OFFSETS[c] || {dx:0, dy:0, pinned:false};
+    const x = b.x + o.dx, y = b.y + o.dy;
+    pts[c] = {x, y, pinned:!!o.pinned};
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+  });
+  if (!isFinite(minX)) minX = 0;
+  if (!isFinite(minY)) minY = 0;
+  layoutGeom = 'fixed';
+  const fresh = computeLayout();
+  Object.entries(pts).forEach(([c, p]) => {
+    const n = fresh.base[c];
+    if (!n) return;
+    CELL_OFFSETS[c] = {
+      dx:(p.x - minX) * kX - n.x,
+      dy:(p.y - minY) * kY - n.y,
+      pinned:p.pinned,
+    };
+  });
+  Object.keys(CELL_OFFSETS).forEach(c => {
+    if (pts[c]) return;
+    CELL_OFFSETS[c].dx *= kX;
+    CELL_OFFSETS[c].dy *= kY;
+  });
+  frameReadable();
+  geomExpanded = true;
+}
+function computeLegacyLayout(W, H){
+  const grid = buildGrid();
+  const padX = 60, padY = 30, headerW = 70, headerH = 22;
+  const lineH = Math.max(30, (H - padY * 2) / Math.max(1, grid.length));
+  const maxCells = Math.max(1, ...grid.map(g => g.cells.length));
+  const cellW = Math.max(14, Math.min(56, (W - padX * 2 - headerW) / maxCells));
+  const cellH = Math.max(16, lineH - 8);
+  const base = {};
+  grid.forEach((g, li) => {
+    const y = padY + headerH + li * lineH;
+    g.cells.forEach((c, ci) => {
+      const x = padX + headerW + ci * cellW;
+      base[c.cell] = {x, y, w:cellW, h:cellH, line:g.line, slot:c.slot};
+    });
+  });
+  return {grid, base};
+}
+
+function getAllCells(){
+  if (STATE.palletCount > 0){
+    const perLine = Math.ceil(STATE.palletCount / 11);
+    const arr = [];
+    for (let l = 1; l <= 11; l++){
+      for (let s = 1; s <= perLine; s++){
+        const idx = (l - 1) * perLine + s;
+        if (idx > STATE.palletCount) break;
+        arr.push('ПМ-' + l + '-' + String(s).padStart(2, '0'));
+      }
+    }
+    return arr.filter(c => !STATE.removed.has(c));
+  }
+  const set = new Set(STATE.cellList.filter(c => !STATE.removed.has(c)));
+  STATE.items.forEach(x => { if (x.cell && !STATE.removed.has(x.cell)) set.add(x.cell); });
+  return [...set];
+}
+
+function todayISO(){
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function startOfDay(d){ return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+function parseItemDay(item){
+  if (!item.date || !item.date.d) return null;
+  const m = String(item.date.d).match(/(\d{2})\.(\d{2})\.(\d{4})/);
+  if (!m) return null;
+  return new Date(+m[3], +m[2] - 1, +m[1]);
+}
+function periodDateValue(){
+  const el = $('#periodDate');
+  return el && el.value ? el.value : '';
+}
+function inPeriod(item){
+  if (STATE.period === 'all') return true;
+  const day = parseItemDay(item);
+  if (!day) return false;
+  const today = startOfDay(new Date());
+  const diff = Math.round((today - startOfDay(day)) / 86400000);
+  if (STATE.period === 'today') return diff === 0;
+  if (STATE.period === 'yesterday') return diff === 1;
+  if (STATE.period === '7') return diff >= 0 && diff < 7;
+  if (STATE.period === '30') return diff >= 0 && diff < 30;
+  if (STATE.period === 'day'){
+    const v = periodDateValue();
+    if (!v) return diff === 0;
+    const parts = v.split('-').map(Number);
+    return day.getFullYear() === parts[0] && day.getMonth() === parts[1] - 1 && day.getDate() === parts[2];
+  }
+  return true;
+}
+function periodLabel(){
+  if (STATE.period === 'today') return 'сегодня';
+  if (STATE.period === 'yesterday') return 'вчера';
+  if (STATE.period === '7') return '7 дней';
+  if (STATE.period === '30') return '30 дней';
+  if (STATE.period === 'day'){
+    const v = periodDateValue();
+    if (!v) return 'дату';
+    const p = v.split('-');
+    return p[2] + '.' + p[1] + '.' + p[0];
+  }
+  return 'всё время';
+}
+function collectStats(items){
+  const map = new Map();
+  items.forEach(x => {
+    if (!x.cell) return;
+    let s = map.get(x.cell);
+    if (!s){ s = {inQ:0, outQ:0, end:0, ops:0}; map.set(x.cell, s); }
+    s.inQ += x.qIn || 0;
+    s.outQ += x.qOut || 0;
+    s.ops++;
+    s.end = x.qEnd || 0;
+  });
+  return map;
+}
+let viewCache = null;
+function invalidateView(){ viewCache = null; }
+function viewModel(){
+  const date = periodDateValue();
+  if (viewCache && viewCache.items === STATE.items && viewCache.period === STATE.period && viewCache.date === date && viewCache.rev === STATE._rev) return viewCache;
+  const items = STATE.items.filter(inPeriod);
+  viewCache = {items, period:STATE.period, date, rev:STATE._rev, stats:collectStats(items), flow:buildFlow(items)};
+  return viewCache;
+}
+function statOf(stats, cell){
+  return stats.get(cell) || {inQ:0, outQ:0, end:0, ops:0};
+}
+
+let MAP = null;
+let MARQUEE = null;
+let ctrlPress = null;
+let dragState = null;
+let panState = null;
+const ctrlTap = {down:false, used:false};
+let layoutTimer = 0;
+
+let pixiApp = null;
+let world = null;
+let edgeGfx = null;
+let nodeLayer = null;
+let cellLayer = null;
+let marqueeGfx = null;
+let overlayGfx = null;
+let overlayLabels = null;
+let edgeTagLayer = null;
+const edgeTagViews = [];
+let placeTool = null;
+let markerDrag = null;
+let markerSeq = 1;
+const markerLabels = new Map();
+const cellViews = new Map();
+const nodeViews = new Map();
+
+function cssToHex(color){
+  if (!color) return 0xffffff;
+  if (color.charAt(0) === '#') return parseInt(color.slice(1), 16);
+  const m = color.match(/\d+/g);
+  if (!m) return 0xffffff;
+  return ((+m[0] & 255) << 16) | ((+m[1] & 255) << 8) | (+m[2] & 255);
+}
+function quadPoint(p1, c, p2, t){
+  const u = 1 - t;
+  return {
+    x: u * u * p1.x + 2 * u * t * c.x + t * t * p2.x,
+    y: u * u * p1.y + 2 * u * t * c.y + t * t * p2.y,
+  };
+}
+function ensureCellView(cell){
+  let v = cellViews.get(cell);
+  if (v) return v;
+  const root = new PIXI.Container();
+  const gfx = new PIXI.Graphics();
+  const label = new PIXI.Text({
+    text: cell,
+    style: {fontFamily:'system-ui, Segoe UI, sans-serif', fontSize:28, fontWeight:'700', fill:'#f2f2f2'},
+  });
+  label.anchor.set(0.5);
+  const rank = new PIXI.Text({
+    text: '',
+    style: {fontFamily:'system-ui, Segoe UI, sans-serif', fontSize:18, fontWeight:'800', fill:'#f4f4f5'},
+  });
+  rank.anchor.set(0.5);
+  rank.visible = false;
+  root.addChild(gfx, label, rank);
+  cellLayer.addChild(root);
+  v = {root, gfx, label, rank, sig:''};
+  cellViews.set(cell, v);
+  return v;
+}
+function ensureNodeView(key){
+  let v = nodeViews.get(key);
+  if (v) return v;
+  const root = new PIXI.Container();
+  const gfx = new PIXI.Graphics();
+  const label = new PIXI.Text({
+    text: key,
+    style: {fontFamily:'system-ui, Segoe UI, sans-serif', fontSize:13, fontWeight:'600', fill:'#1a1b1e'},
+  });
+  label.anchor.set(0.5);
+  label.style.fontSize = 22;
+  label.style.fill = '#f7f7f8';
+  root.addChild(gfx, label);
+  nodeLayer.addChild(root);
+  v = {root, gfx, label};
+  nodeViews.set(key, v);
+  return v;
+}
+async function initPixi(){
+  pixiApp = new PIXI.Application();
+  await pixiApp.init({
+    canvas,
+    resizeTo: window,
+    autoDensity: true,
+    antialias: true,
+    background: '#1a1b1e',
+    resolution: window.devicePixelRatio || 1,
+    preference: 'webgl',
+  });
+  pixiApp.stage.eventMode = 'none';
+  world = new PIXI.Container();
+  edgeGfx = new PIXI.Graphics();
+  nodeLayer = new PIXI.Container();
+  cellLayer = new PIXI.Container();
+  marqueeGfx = new PIXI.Graphics();
+  overlayGfx = new PIXI.Graphics();
+  overlayLabels = new PIXI.Container();
+  edgeTagLayer = new PIXI.Container();
+  world.addChild(cellLayer, nodeLayer, edgeGfx, edgeTagLayer, overlayGfx, overlayLabels, marqueeGfx);
+  pixiApp.stage.addChild(world);
+}
+
+function flowCenter(key, bounds){
+  const saved = FLOW_POS[key];
+  if (saved && isFinite(saved.x) && isFinite(saved.y)) return {x:saved.x, y:saved.y};
+  const midY = (bounds.minY + bounds.maxY) / 2;
+  if (key === IN_NODE) return {x:bounds.minX - 210, y:midY};
+  return {x:bounds.maxX + 210, y:midY};
+}
+function quadAt(a, c, b, t){
+  const u = 1 - t;
+  return {x: u * u * a.x + 2 * u * t * c.x + t * t * b.x, y: u * u * a.y + 2 * u * t * c.y + t * t * b.y};
+}
+function clampInBox(box, p, inset){
+  const m = Math.max(0.5, inset || 0);
+  return {
+    x: Math.min(box.x + box.w - m, Math.max(box.x + m, p.x)),
+    y: Math.min(box.y + box.h - m, Math.max(box.y + m, p.y)),
+  };
+}
+function strokeDashedQuad(g, a, c, b, tEnd, dash, gap, width, color, alpha){
+  dash = Math.max(0.6, dash || 1);
+  gap = Math.max(0.4, gap || 1);
+  const steps = Math.max(12, Math.min(48, Math.ceil(36 * Math.max(tEnd, 0.2))));
+  let prev = a;
+  let acc = 0;
+  let on = true;
+  for (let i = 1; i <= steps; i++){
+    const p = quadAt(a, c, b, (i / steps) * tEnd);
+    let left = Math.hypot(p.x - prev.x, p.y - prev.y);
+    let x0 = prev.x, y0 = prev.y;
+    while (left > 0.15){
+      const room = (on ? dash : gap) - acc;
+      if (room <= 0.15){
+        acc = 0;
+        on = !on;
+        continue;
+      }
+      if (left <= room){
+        if (on){
+          g.beginPath();
+          g.moveTo(x0, y0);
+          g.lineTo(p.x, p.y);
+          g.stroke({width, color, alpha, cap:'butt'});
+        }
+        acc += left;
+        left = 0;
+      } else {
+        const r = room / left;
+        const x1 = x0 + (p.x - x0) * r;
+        const y1 = y0 + (p.y - y0) * r;
+        if (on){
+          g.beginPath();
+          g.moveTo(x0, y0);
+          g.lineTo(x1, y1);
+          g.stroke({width, color, alpha, cap:'butt'});
+        }
+        acc = 0;
+        on = !on;
+        left -= room;
+        x0 = x1;
+        y0 = y1;
+      }
+    }
+    prev = p;
+  }
+}
+function moveQty(e){
+  return Math.abs(Number(e && e.qty) || 0);
+}
+function moveWhen(e){
+  if (!e || !e.date || !e.date.d) return '';
+  return e.date.d + (e.date.t ? ' ' + e.date.t : '');
+}
+function moveAgeDays(e){
+  if (!e || !e.date || !e.date.d) return null;
+  const p = String(e.date.d).split('.');
+  if (p.length < 3) return null;
+  const day = Date.UTC(+p[2], +p[1] - 1, +p[0]);
+  if (!isFinite(day)) return null;
+  const parts = new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Moscow', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date()).split('-');
+  const today = Date.UTC(+parts[0], +parts[1] - 1, +parts[2]);
+  return Math.round((today - day) / 86400000);
+}
+function ageLabel(days){
+  if (days == null || !isFinite(days)) return '';
+  if (days <= 0) return 'сегодня';
+  if (days === 1) return 'вчера';
+  if (days === 2) return 'позавчера';
+  const n = Math.abs(days);
+  const mod10 = n % 10, mod100 = n % 100;
+  let word = 'дней';
+  if (mod10 === 1 && mod100 !== 11) word = 'день';
+  else if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) word = 'дня';
+  return n + ' ' + word + ' назад';
+}
+function ageColorNum(days, type){
+  const t = days == null ? 0.45 : Math.max(0, Math.min(1, days / 70));
+  const fresh = type === 'in' ? {r:61, g:207, b:142} : {r:76, g:141, b:255};
+  const old = {r:128, g:132, b:140};
+  const r = Math.round(fresh.r + (old.r - fresh.r) * t);
+  const g = Math.round(fresh.g + (old.g - fresh.g) * t);
+  const b = Math.round(fresh.b + (old.b - fresh.b) * t);
+  return (r << 16) | (g << 8) | b;
+}
+function moveArrowText(e){
+  return esc(e.from) + ' —' + fmt(moveQty(e)) + ' <span class="route-hit">–&gt;</span> ' + esc(e.to);
+}
+function arrowLinesHtml(list){
+  const rows = (list || []).slice().sort((a, b) => String(dateKey(b)).localeCompare(String(dateKey(a))) || String(b.reg || '').localeCompare(String(a.reg || ''), 'ru'));
+  const groups = new Map();
+  rows.forEach(x => {
+    const bc = String(x.barcode || '—');
+    if (!groups.has(bc)) groups.set(bc, []);
+    groups.get(bc).push(x);
+  });
+  let html = '';
+  groups.forEach((items, bc) => {
+    html += '<div class="sub">ШК ' + esc(bc) + '</div>';
+    items.forEach(x => {
+      const when = moveWhen(x) || 'без даты';
+      html += '<div class="aline"><span class="when">[' + esc(when) + ']</span> ' + esc(x.from) + ' —' + fmt(moveQty(x)) + ' шт <span class="route-hit">–&gt;</span> ' + esc(x.to) + '</div>';
+    });
+  });
+  return html || '<div class="empty">Нет движений</div>';
+}
+let arrowBlinkTimer = 0;
+function syncArrowBlink(){
+  const want = !!(STATE.pickedEdge && !isOutEdge(STATE.pickedEdge));
+  if (want && !arrowBlinkTimer){
+    const loop = () => {
+      if (!STATE.pickedEdge || isOutEdge(STATE.pickedEdge)){
+        arrowBlinkTimer = 0;
+        STATE.arrowOn = true;
+        return;
+      }
+      const on = Math.floor(Date.now() / 420) % 2 === 0;
+      if (on !== STATE.arrowOn){
+        STATE.arrowOn = on;
+        refreshEdges();
+      }
+      arrowBlinkTimer = requestAnimationFrame(loop);
+    };
+    STATE.arrowOn = Math.floor(Date.now() / 420) % 2 === 0;
+    arrowBlinkTimer = requestAnimationFrame(loop);
+  }
+  if (!want && arrowBlinkTimer){
+    cancelAnimationFrame(arrowBlinkTimer);
+    arrowBlinkTimer = 0;
+    STATE.arrowOn = true;
+  }
+}
+function placeArrowCard(el){
+  const p = STATE.arrowPop || {x: 24, y: 88};
+  el.classList.add('arrow-card');
+  const w = Math.min(440, window.innerWidth - 24);
+  const maxH = Math.min(520, window.innerHeight * 0.72);
+  let left = p.x + 14;
+  let top = p.y + 14;
+  if (left + w > window.innerWidth - 8) left = Math.max(8, p.x - w - 14);
+  if (top + 160 > window.innerHeight - 8) top = Math.max(8, window.innerHeight - maxH - 8);
+  el.style.left = left + 'px';
+  el.style.top = top + 'px';
+  el.style.width = w + 'px';
+}
+function clearArrowCard(el){
+  el.classList.remove('arrow-card');
+  el.style.left = '';
+  el.style.top = '';
+  el.style.width = '';
+}
+function strokeChevronQuad(g, a, c, b, width, color, alpha, head, wing, step){
+  const steps = 42;
+  const pts = [a];
+  const acc = [0];
+  for (let i = 1; i <= steps; i++){
+    const p = quadAt(a, c, b, i / steps);
+    const prev = pts[pts.length - 1];
+    acc.push(acc[acc.length - 1] + Math.hypot(p.x - prev.x, p.y - prev.y));
+    pts.push(p);
+  }
+  const total = acc[acc.length - 1];
+  if (total < 2) return;
+  const at = (dist) => {
+    const d = Math.max(0, Math.min(total, dist));
+    let i = 1;
+    while (i < acc.length && acc[i] < d) i++;
+    const i0 = i - 1;
+    const span = (acc[i] - acc[i0]) || 1;
+    const u = (d - acc[i0]) / span;
+    const p0 = pts[i0];
+    const p1 = pts[i];
+    return {x: p0.x + (p1.x - p0.x) * u, y: p0.y + (p1.y - p0.y) * u};
+  };
+  const tan = (dist) => {
+    const look = Math.max(2, head * 0.35);
+    const ahead = at(dist + look);
+    const behind = at(dist - look);
+    let x = ahead.x - behind.x, y = ahead.y - behind.y;
+    const l = Math.hypot(x, y) || 1;
+    return {x: x / l, y: y / l};
+  };
+  const chevron = (dist, len, wng, stroke) => {
+    const tip = at(dist);
+    const dir = tan(dist);
+    const bx = tip.x - dir.x * len;
+    const by = tip.y - dir.y * len;
+    const sx = -dir.y * wng;
+    const sy = dir.x * wng;
+    g.beginPath();
+    g.moveTo(bx + sx, by + sy);
+    g.lineTo(tip.x, tip.y);
+    g.stroke({width: stroke, color, alpha, cap:'butt'});
+    g.beginPath();
+    g.moveTo(tip.x, tip.y);
+    g.lineTo(bx - sx, by - sy);
+    g.stroke({width: stroke, color, alpha, cap:'butt'});
+  };
+  const stride = Math.max(step, head * 2.05);
+  const spineEnd = Math.max(0, total - head * 0.85);
+  g.beginPath();
+  g.moveTo(a.x, a.y);
+  const spineN = Math.max(8, Math.min(32, Math.ceil(spineEnd / Math.max(head * 0.7, 6))));
+  for (let i = 1; i <= spineN; i++){
+    const p = at(spineEnd * (i / spineN));
+    g.lineTo(p.x, p.y);
+  }
+  g.stroke({width: Math.max(width * 0.85, 0.4), color, alpha: alpha * 0.85, cap:'round', join:'round'});
+  const marks = [];
+  for (let d = total; d > head * 0.45; d -= stride) marks.push(d);
+  marks.forEach((d, i) => {
+    const last = i === 0;
+    chevron(d, last ? head : head * 0.78, last ? wing : wing * 0.82, width);
+  });
+}
+function borderPoint(box, toward, pad){
+  const cx = box.cx, cy = box.cy;
+  const dx = toward.x - cx, dy = toward.y - cy;
+  if (!dx && !dy) return {x:cx, y:cy};
+  const gap = pad == null ? 4 : pad;
+  const hx = box.w / 2 + gap, hy = box.h / 2 + gap;
+  const sx = dx ? hx / Math.abs(dx) : Infinity;
+  const sy = dy ? hy / Math.abs(dy) : Infinity;
+  const s = Math.min(sx, sy, 1);
+  return {x:cx + dx * s, y:cy + dy * s};
+}
+function heatColor(t){
+  const x = Math.min(1, Math.max(0, Number(t) || 0));
+  if (x < 0.5) return mixColor('#3ecf8e', '#efe07a', x / 0.5);
+  return mixColor('#efe07a', '#ff7a1a', (x - 0.5) / 0.5);
+}
+function paintMatches(){
+  const model = searchModel();
+  if (!model) return null;
+  const paint = new Map();
+  if (model.products.length === 1){
+    model.products[0].lines.forEach(l => paint.set(l.key, {t:l.t, rank:l.rank, qty:l.qty}));
+    return paint;
+  }
+  const by = new Map();
+  model.products.forEach(p => p.lines.forEach(l => {
+    const prev = by.get(l.key);
+    if (prev === undefined || l.qty < prev) by.set(l.key, l.qty);
+  }));
+  const vals = [...by.values()];
+  if (!vals.length) return paint;
+  const min = Math.min(...vals), max = Math.max(...vals);
+  by.forEach((qty, key) => {
+    paint.set(key, {t: max === min ? 0 : (qty - min) / (max - min), rank:0, qty});
+  });
+  return paint;
+}
+
+function classifyTable(rows){
+  const move = findHeaderRow(rows) >= 0;
+  const stock = !!stockColumns(rows);
+  if (move) return 'move';
+  if (stock) return 'stock';
+  return '';
+}
+function touchData(){
+  STATE._touch = (STATE._touch || 0) + 1;
+  sideSig = '';
+  auditMemo = null;
+}
+function laneOffsets(n, band){
+  if (n <= 1) return [0];
+  const limit = Math.max(band, 1);
+  const gap = limit / (n - 1);
+  const span = gap * (n - 1);
+  const start = -span / 2;
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(start + gap * i);
+  return out;
+}
+function distToSeg(p, a, b){
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  if (l2 < 1e-6) return Math.hypot(p.x - a.x, p.y - a.y);
+  let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2;
+  if (t < 0) t = 0;
+  else if (t > 1) t = 1;
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+function addDashedLine(g, x1, y1, x2, y2, dash, gap, width, color){
+  const dx = x2 - x1, dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  if (len < 0.5) return;
+  const ux = dx / len, uy = dy / len;
+  let d = 0;
+  while (d < len){
+    const a = d;
+    const b = Math.min(len, d + dash);
+    g.beginPath();
+    g.moveTo(x1 + ux * a, y1 + uy * a);
+    g.lineTo(x1 + ux * b, y1 + uy * b);
+    g.stroke({width, color, alpha:0.95, cap:'butt'});
+    d = b + gap;
+  }
+}
+function freshMarkerId(prefix){
+  const id = prefix + '-' + markerSeq++;
+  return id;
+}
+function rememberMarkerId(id){
+  const n = parseInt(String(id || '').split('-').pop(), 10);
+  if (n >= markerSeq) markerSeq = n + 1;
+}
+function normalizeCameras(list){
+  return (list || []).filter(c => c && isFinite(+c.x) && isFinite(+c.y)).map(c => {
+    const id = String(c.id || freshMarkerId('cam'));
+    rememberMarkerId(id);
+    return {
+      id,
+      x:+c.x, y:+c.y,
+      aimX: isFinite(+c.aimX) ? +c.aimX : +c.x + 160,
+      aimY: isFinite(+c.aimY) ? +c.aimY : +c.y,
+      label: String(c.label || ''),
+    };
+  });
+}
+function normalizeZones(list){
+  return (list || []).filter(z => z && isFinite(+z.x) && isFinite(+z.y)).map(z => {
+    const id = String(z.id || freshMarkerId('zone'));
+    rememberMarkerId(id);
+    return {
+      id,
+      x:+z.x, y:+z.y,
+      w: Math.max(28, +z.w || 180),
+      h: Math.max(28, +z.h || 110),
+      label: String(z.label || ''),
+    };
+  });
+}
+function markerBy(kind, id){
+  const list = kind === 'camera' ? STATE.cameras : STATE.zones;
+  return list.find(x => x.id === id) || null;
+}
+function hitMarker(pw){
+  if (!camerasVisible()) return null;
+  const sc = Math.max(VIEW.scale, 0.05);
+  const grab = 16 / sc;
+  for (let i = STATE.cameras.length - 1; i >= 0; i--){
+    const c = STATE.cameras[i];
+    if (Math.hypot(pw.x - c.aimX, pw.y - c.aimY) <= grab) return {kind:'camera', id:c.id, part:'aim'};
+  }
+  for (let i = STATE.cameras.length - 1; i >= 0; i--){
+    const c = STATE.cameras[i];
+    if (Math.hypot(pw.x - c.x, pw.y - c.y) <= grab + 4 / sc) return {kind:'camera', id:c.id, part:'body'};
+  }
+  for (let i = STATE.zones.length - 1; i >= 0; i--){
+    const z = STATE.zones[i];
+    if (Math.hypot(pw.x - (z.x + z.w), pw.y - (z.y + z.h)) <= grab) return {kind:'zone', id:z.id, part:'resize'};
+  }
+  for (let i = STATE.zones.length - 1; i >= 0; i--){
+    const z = STATE.zones[i];
+    if (pw.x >= z.x && pw.x <= z.x + z.w && pw.y >= z.y && pw.y <= z.y + z.h) return {kind:'zone', id:z.id, part:'body'};
+  }
+  return null;
+}
+function placeMarkerAt(kind, pw){
+  if (kind === 'camera'){
+    const cam = {id:freshMarkerId('cam'), x:pw.x, y:pw.y, aimX:pw.x + 180, aimY:pw.y - 40, label:''};
+    STATE.cameras.push(cam);
+    STATE.markerSel = {kind:'camera', id:cam.id};
+  } else {
+    const zone = {id:freshMarkerId('zone'), x:pw.x - 90, y:pw.y - 60, w:180, h:120, label:''};
+    STATE.zones.push(zone);
+    STATE.markerSel = {kind:'zone', id:zone.id};
+  }
+  placeTool = null;
+  syncToolUI();
+  autosaveLayout(true);
+  renderMap();
+  toast(kind === 'camera'
+    ? 'Камера стоит. Тяните светлую точку — куда смотрит. Двойной клик — подпись. Delete — убрать.'
+    : 'Зона стоит. Тяните красный угол. Двойной клик — подпись. Delete — убрать.');
+}
+function deleteMarker(sel){
+  if (!sel) return;
+  if (sel.kind === 'camera') STATE.cameras = STATE.cameras.filter(c => c.id !== sel.id);
+  else STATE.zones = STATE.zones.filter(z => z.id !== sel.id);
+  if (STATE.markerSel && STATE.markerSel.id === sel.id && STATE.markerSel.kind === sel.kind) STATE.markerSel = null;
+  autosaveLayout(true);
+  renderMap();
+}
+function ensureMarkerLabel(key, text, x, y){
+  let t = markerLabels.get(key);
+  if (!t){
+    t = new PIXI.Text({
+      text,
+      style:{fontFamily:'system-ui, Segoe UI, sans-serif', fontSize:14, fontWeight:'700', fill:'#ffd0d0'},
+    });
+    overlayLabels.addChild(t);
+    markerLabels.set(key, t);
+  }
+  t.text = text;
+  t.style.fontSize = 14 / Math.max(VIEW.scale, 0.04);
+  t.position.set(x, y);
+  return t;
+}
+function renderMarkers(){
+  if (!overlayGfx) return;
+  overlayGfx.clear();
+  if (!camerasVisible()){
+    markerLabels.forEach((v, k) => { v.destroy(); markerLabels.delete(k); });
+    return;
+  }
+  const px = n => n / Math.max(VIEW.scale, 0.04);
+  const alive = new Set();
+  STATE.zones.forEach(z => {
+    const key = 'z:' + z.id;
+    alive.add(key);
+    const sel = STATE.markerSel && STATE.markerSel.kind === 'zone' && STATE.markerSel.id === z.id;
+    overlayGfx.rect(z.x, z.y, z.w, z.h);
+    overlayGfx.fill({color:0xe23b3b, alpha: sel ? 0.2 : 0.12});
+    addDashedLine(overlayGfx, z.x, z.y, z.x + z.w, z.y, px(10), px(7), px(2.2), 0xff3b3b);
+    addDashedLine(overlayGfx, z.x + z.w, z.y, z.x + z.w, z.y + z.h, px(10), px(7), px(2.2), 0xff3b3b);
+    addDashedLine(overlayGfx, z.x + z.w, z.y + z.h, z.x, z.y + z.h, px(10), px(7), px(2.2), 0xff3b3b);
+    addDashedLine(overlayGfx, z.x, z.y + z.h, z.x, z.y, px(10), px(7), px(2.2), 0xff3b3b);
+    overlayGfx.rect(z.x + z.w - px(5), z.y + z.h - px(5), px(10), px(10));
+    overlayGfx.fill({color:0xff3b3b, alpha:1});
+    ensureMarkerLabel(key, z.label || 'Зона', z.x + px(6), z.y + px(4));
+  });
+  STATE.cameras.forEach(c => {
+    const key = 'c:' + c.id;
+    alive.add(key);
+    const sel = STATE.markerSel && STATE.markerSel.kind === 'camera' && STATE.markerSel.id === c.id;
+    const dx = c.aimX - c.x, dy = c.aimY - c.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ang = Math.atan2(dy, dx);
+    const spread = 0.42;
+    const left = {x:c.x + Math.cos(ang - spread) * len, y:c.y + Math.sin(ang - spread) * len};
+    const right = {x:c.x + Math.cos(ang + spread) * len, y:c.y + Math.sin(ang + spread) * len};
+    overlayGfx.poly([c.x, c.y, left.x, left.y, c.aimX, c.aimY, right.x, right.y]);
+    overlayGfx.fill({color:0xe23b3b, alpha: sel ? 0.18 : 0.1});
+    addDashedLine(overlayGfx, c.x, c.y, left.x, left.y, px(8), px(6), px(1.8), 0xff4d4d);
+    addDashedLine(overlayGfx, c.x, c.y, right.x, right.y, px(8), px(6), px(1.8), 0xff4d4d);
+    addDashedLine(overlayGfx, left.x, left.y, c.aimX, c.aimY, px(8), px(6), px(1.8), 0xff4d4d);
+    addDashedLine(overlayGfx, c.aimX, c.aimY, right.x, right.y, px(8), px(6), px(1.8), 0xff4d4d);
+    addDashedLine(overlayGfx, c.x, c.y, c.aimX, c.aimY, px(5), px(5), px(1.6), 0xffb4b4);
+    overlayGfx.circle(c.x, c.y, px(12));
+    overlayGfx.fill({color: sel ? 0xff6b6b : 0xe23b3b});
+    overlayGfx.circle(c.x, c.y, px(4.5));
+    overlayGfx.fill({color:0x1a1b1e});
+    overlayGfx.circle(c.aimX, c.aimY, px(6));
+    overlayGfx.fill({color:0xffe1e1});
+    overlayGfx.stroke({width:px(1.6), color:0xff3b3b});
+    ensureMarkerLabel(key, c.label || 'Камера', c.x + px(14), c.y - px(22));
+  });
+  markerLabels.forEach((v, k) => {
+    if (alive.has(k)) return;
+    v.destroy();
+    markerLabels.delete(k);
+  });
+}
+function arrowBoost(){
+  return 1 + Math.min(0.9, Math.max(0, (VIEW.scale - 0.5) / 6));
+}
+function camerasVisible(){
+  if (STATE.stage === 'move') return !!STATE.camMove;
+  if (STATE.stage === 'audit') return STATE.camAudit !== false;
+  return STATE.camStock !== false;
+}
+function syncEdgeTags(tags){
+  if (!edgeTagLayer) return;
+  while (edgeTagViews.length < tags.length){
+    const t = new PIXI.Text({
+      text: '',
+      style: {fontFamily:'system-ui, Segoe UI, sans-serif', fontSize:14, fontWeight:'800', fill:'#ffffff'},
+    });
+    t.anchor.set(0.5);
+    edgeTagLayer.addChild(t);
+    edgeTagViews.push(t);
+  }
+  for (let i = 0; i < edgeTagViews.length; i++){
+    const t = edgeTagViews[i];
+    const tag = tags[i];
+    if (!tag){ t.visible = false; continue; }
+    t.visible = true;
+    t.text = tag.text;
+    const worldScale = Math.max(VIEW.scale, 0.04);
+    t.style.fontSize = tag.size || 13;
+    t.style.fontWeight = tag.weight || '800';
+    t.scale.set(1 / worldScale);
+    t.style.fill = tag.fill || '#ffffff';
+    t.alpha = tag.alpha == null ? 1 : tag.alpha;
+    t.position.set(tag.x, tag.y);
+  }
+}
+function bundleEdge(list){
+  const counts = new Map();
+  list.forEach(e => {
+    const k = e.from + '\n' + e.to + '\n' + (e.type || '');
+    let g = counts.get(k);
+    if (!g){ g = {e, n:0, qty:0}; counts.set(k, g); }
+    g.n++;
+    g.qty += Number(e.qty) || 0;
+  });
+  let best = null;
+  counts.forEach(g => { if (!best || g.n > best.n) best = g; });
+  const sample = list.slice(0, 6);
+  return {
+    from: best.e.from, to: best.e.to, type: best.e.type,
+    qty: best.qty, name: '', article: '', barcode: '', reg: '',
+    bundle: true, count: list.length, sample,
+  };
+}
+function chooseShown(list, band){
+  const n = list.length;
+  if (n <= 1) return {rows: list.map(e => ({e, bundle:false})), total:n};
+  const gapScreen = (band / (n - 1)) * Math.max(VIEW.scale, 0.05);
+  if (gapScreen >= 9) return {rows: list.map(e => ({e, bundle:false})), total:n};
+  const maxN = Math.max(1, Math.floor((band * Math.max(VIEW.scale, 0.05)) / 9) + 1);
+  if (maxN <= 1) return {rows: [{e: bundleEdge(list), bundle:true}], total:n};
+  const step = (n - 1) / (maxN - 1);
+  const rows = [];
+  const seen = new Set();
+  for (let i = 0; i < maxN; i++){
+    const idx = Math.round(i * step);
+    if (seen.has(idx)) continue;
+    seen.add(idx);
+    rows.push({e: list[idx], bundle:false});
+  }
+  return {rows, total:n};
+}
+function isOutEdge(e){
+  return !!(e && (e.type === 'out' || e.to === OUT_NODE));
+}
+function minusLabel(e){
+  const q = Math.abs(Number(e && e.qty) || 0);
+  return '(−' + fmt(q) + ')';
+}
+function layoutMinuses(list, box){
+  const scale = Math.max(VIEW.scale, 0.05);
+  const hS = 22;
+  const gapS = 4;
+  const rowGapS = 3;
+  const stemS = 6;
+  const view = canvas ? canvas.getBoundingClientRect() : {width:1200, height:800};
+  const maxWS = Math.min(Math.max(box.w * scale * 1.25 + 12, 56), Math.max(240, view.width * 0.62));
+  const zoomRows = 1 + Math.floor(Math.max(0, scale - 0.7) * 4);
+  const viewRows = Math.max(1, Math.floor((Math.max(view.height, 320) * 0.62) / (hS + rowGapS)));
+  const maxRows = Math.max(1, Math.min(viewRows, zoomRows));
+  const measure = (text) => Math.max(36, 14 + String(text).length * 7.4);
+  const pack = (items, maxR) => {
+    const rows = [[]];
+    let rowW = 0;
+    for (let i = 0; i < items.length; i++){
+      const wS = items[i].wS;
+      if (rowW > 0 && rowW + gapS + wS > maxWS){
+        if (rows.length >= maxR) return null;
+        rows.push([]);
+        rowW = 0;
+      }
+      rows[rows.length - 1].push(items[i]);
+      rowW += (rowW ? gapS : 0) + wS;
+    }
+    return rows;
+  };
+  let bundled = false;
+  let items = list.map(e => ({e, text: minusLabel(e), wS: measure(minusLabel(e)), bundle:false}));
+  let rows = items.length ? pack(items, maxRows) : [];
+  if (list.length && !rows){
+    bundled = true;
+    const be = bundleEdge(list);
+    const text = minusLabel(be);
+    items = [{e: be, text, wS: measure(text), bundle:true}];
+    rows = [items];
+  }
+  const placed = [];
+  const nRows = rows.length;
+  rows.forEach((row, ri) => {
+    const rowWS = row.reduce((s, it) => s + it.wS, 0) + gapS * Math.max(0, row.length - 1);
+    let xS = -rowWS / 2;
+    const fromBottom = nRows - 1 - ri;
+    const yS = -(stemS + hS + fromBottom * (hS + rowGapS));
+    row.forEach(it => {
+      placed.push({
+        e: it.e,
+        bundle: bundled || it.bundle,
+        text: it.text,
+        x: box.cx + xS / scale,
+        y: box.y + yS / scale,
+        w: it.wS / scale,
+        h: hS / scale,
+      });
+      xS += it.wS + gapS;
+    });
+  });
+  return placed;
+}
+function drawMovementEdges(view, positions, bounds){
+  const edgeInfo = [];
+  const flowHits = [];
+  const aliveNodes = new Set();
+  const tags = [];
+  edgeGfx.clear();
+  const show = STATE.stage === 'move' && view.flow && view.flow.length;
+  if (show){
+    const groups = new Map();
+    const outs = new Map();
+    view.flow.forEach(e => {
+      if (isOutEdge(e)){
+        const key = String(e.from);
+        if (!outs.has(key)) outs.set(key, []);
+        outs.get(key).push(e);
+        return;
+      }
+      const k = String(e.from) + '\n' + String(e.to);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(e);
+    });
+    const px = n => n / Math.max(VIEW.scale, 0.05);
+    const boost = arrowBoost();
+    const boxOf = (name) => {
+      if (name === IN_NODE || name === OUT_NODE){
+        const c = flowCenter(name, bounds);
+        return {x:c.x - FLOW_W / 2, y:c.y - FLOW_H / 2, w:FLOW_W, h:FLOW_H, cx:c.x, cy:c.y};
+      }
+      const b = positions[name];
+      if (!b) return null;
+      return {x:b.x, y:b.y, w:b.w, h:b.h, cx:b.x + b.w / 2, cy:b.y + b.h / 2};
+    };
+    const tri = (tip, dir, length, wing) => {
+      const bx = tip.x - dir.x * length, by = tip.y - dir.y * length;
+      const sx = -dir.y, sy = dir.x;
+      return [tip.x, tip.y, bx + sx * wing, by + sy * wing, bx - sx * wing, by - sy * wing];
+    };
+    const arrows = [];
+    groups.forEach(list => {
+      list.sort((a, b) => String(dateKey(a)).localeCompare(String(dateKey(b))) || String(a.reg || '').localeCompare(String(b.reg || ''), 'ru'));
+      let a0 = null, b0 = null;
+      for (let i = 0; i < list.length; i++){
+        a0 = boxOf(list[i].from);
+        b0 = boxOf(list[i].to);
+        if (a0 && b0) break;
+      }
+      if (!a0 || !b0) return;
+      const e0 = list[0];
+      const a = boxOf(e0.from), b = boxOf(e0.to);
+      if (!a || !b || isOutEdge(e0)) return;
+      const dx0 = b.cx - a.cx, dy0 = b.cy - a.cy;
+      const len0 = Math.hypot(dx0, dy0) || 1;
+      const nx = -dy0 / len0, ny = dx0 / len0;
+      const facePoint = (box, toward, slide) => {
+        const p = borderPoint(box, toward, 0);
+        const eps = 0.8;
+        const left = Math.abs(p.x - box.x) <= eps;
+        const right = Math.abs(p.x - (box.x + box.w)) <= eps;
+        const inset = Math.min(box.w, box.h) * 0.16;
+        if (left || right){
+          const y = Math.min(box.y + box.h - inset, Math.max(box.y + inset, p.y + slide));
+          return {x: left ? box.x : box.x + box.w, y};
+        }
+        const x = Math.min(box.x + box.w - inset, Math.max(box.x + inset, p.x + slide));
+        const top = Math.abs(p.y - box.y) <= Math.abs(p.y - (box.y + box.h));
+        return {x, y: top ? box.y : box.y + box.h};
+      };
+      const rev = String(e0.to) + '\n' + String(e0.from);
+      const sign = groups.has(rev) ? (String(e0.from) < String(e0.to) ? 1 : -1) : 1;
+      const slide = sign * Math.min(a.h, b.h) * 0.18;
+      const start = facePoint(a, {x:b.cx, y:b.cy}, slide);
+      const tip = facePoint(b, {x:a.cx, y:a.cy}, slide);
+      const dx = tip.x - start.x, dy = tip.y - start.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 4) return;
+      const bow = sign * Math.min(len * 0.28, px(48));
+      const ctrl = {x: (start.x + tip.x) / 2 + nx * bow, y: (start.y + tip.y) / 2 + ny * bow};
+      const head = Math.min(px(11), len * 0.22);
+      const width = px(list.length > 1 ? 1.7 : 1.35);
+      const wing = px(list.length > 1 ? 4.6 : 4.1);
+      const lane = {
+        from: e0.from, to: e0.to, type: e0.type,
+        qty: list.reduce((s, x) => s + moveQty(x), 0),
+        bundle: list.length > 1, count: list.length, lines: list,
+        name: '', article: '', barcode: '', reg: '',
+      };
+      const idx = edgeInfo.length;
+      const picked = STATE.pickedEdge;
+      const active = !!(picked && !isOutEdge(picked) && String(picked.from) === String(e0.from) && String(picked.to) === String(e0.to));
+      const hot = !active && idx === STATE.hoveredEdgeIdx;
+      const dim = active && STATE.arrowOn === false;
+      let newest = list[0];
+      list.forEach(x => { if (String(dateKey(x)) > String(dateKey(newest))) newest = x; });
+      const days = moveAgeDays(newest);
+      const color = ageColorNum(days, e0.type);
+      edgeInfo.push({idx, e: lane, p1:start, p2:tip, c:ctrl, bundle: lane.bundle, total: list.length});
+      arrows.push({
+        start, ctrl, tip,
+        width: (active || hot) ? width * 1.55 : width,
+        head: active ? head * 1.15 : head,
+        wing: active ? wing * 1.12 : wing,
+        color,
+        hot: active || hot,
+        alpha: dim ? 0.16 : 1,
+        step: px(active ? 24 : 30),
+      });
+      const label = ageLabel(days);
+      if (label && len * Math.max(VIEW.scale, 0.05) > 64){
+        const mid = quadAt(start, ctrl, tip, 0.42);
+        tags.push({
+          x: mid.x + nx * bow * 0.15 + nx * px(14) * sign,
+          y: mid.y + ny * bow * 0.15 + ny * px(14) * sign,
+          text: label,
+          fill: '#c8ccd4',
+          alpha: 0.55,
+          size: 12,
+          weight: '500',
+        });
+      }
+    });
+    arrows.forEach(it => {
+      strokeChevronQuad(edgeGfx, it.start, it.ctrl, it.tip, it.width, it.color, it.alpha == null ? (it.hot ? 1 : 0.94) : it.alpha, it.head, it.wing, it.step);
+    });
+    outs.forEach(list => {
+      list.sort((a, b) => String(dateKey(a)).localeCompare(String(dateKey(b))) || String(a.reg || '').localeCompare(String(b.reg || ''), 'ru'));
+      const host = boxOf(list[0].from);
+      if (!host || host.flow) return;
+      layoutMinuses(list, host).forEach(pill => {
+        const idx = edgeInfo.length;
+        const hot = idx === STATE.hoveredEdgeIdx;
+        edgeInfo.push({idx, e: pill.e, kind:'minus', box:{x:pill.x, y:pill.y, w:pill.w, h:pill.h}, bundle: pill.bundle, total: list.length});
+        const stemX = host.cx;
+        const stemY = host.y;
+        edgeGfx.beginPath();
+        edgeGfx.moveTo(stemX, stemY);
+        edgeGfx.lineTo(pill.x + pill.w / 2, pill.y + pill.h);
+        edgeGfx.stroke({width: px(hot ? 2.2 : 1.4), color: hot ? 0xff8a80 : 0xe23b3b, alpha: hot ? 0.95 : 0.8, cap:'round'});
+        const radius = Math.min(pill.h / 2, pill.w / 2);
+        edgeGfx.roundRect(pill.x, pill.y, pill.w, pill.h, radius);
+        edgeGfx.fill({color: hot ? 0xff3b3b : 0xc62828, alpha: 0.96});
+        edgeGfx.roundRect(pill.x, pill.y, pill.w, pill.h, radius);
+        edgeGfx.stroke({width: px(hot ? 2 : 1.2), color: hot ? 0xffe4e1 : 0xff8a80, alpha: 1});
+        tags.push({
+          x: pill.x + pill.w / 2,
+          y: pill.y + pill.h / 2,
+          text: pill.text,
+          fill: '#fff5f5',
+          size: 12,
+        });
+      });
+    });
+    STATE._arrowShown = edgeInfo.length;
+    STATE._arrowTotal = view.flow.length;
+    [[IN_NODE, 0x146b42, 0x3dcf8e]].forEach(([key, fill, stroke]) => {
+      const used = view.flow.some(e => !isOutEdge(e) && (e.from === key || e.to === key));
+      const prev = nodeViews.get(key);
+      if (!used){
+        if (prev) prev.root.visible = false;
+        return;
+      }
+      const c = flowCenter(key, bounds);
+      const node = ensureNodeView(key);
+      aliveNodes.add(key);
+      node.root.visible = true;
+      node.root.position.set(c.x, c.y);
+      node.gfx.clear();
+      node.gfx.roundRect(-FLOW_W / 2, -FLOW_H / 2, FLOW_W, FLOW_H, 29);
+      node.gfx.fill(fill);
+      node.gfx.stroke({width:4, color:stroke});
+      node.gfx.circle(-FLOW_W / 2 + 28, 0, 9);
+      node.gfx.fill(stroke);
+      node.label.position.set(12, 0);
+      flowHits.push({
+        cell:key, flow:true,
+        x:c.x - FLOW_W / 2, y:c.y - FLOW_H / 2, w:FLOW_W, h:FLOW_H,
+        cx:c.x, cy:c.y,
+      });
+    });
+  } else {
+    STATE._arrowShown = 0;
+    STATE._arrowTotal = view.flow ? view.flow.length : 0;
+  }
+  nodeViews.forEach((v, key) => { if (!aliveNodes.has(key)) v.root.visible = false; });
+  syncEdgeTags(tags);
+  return {edgeInfo, flowHits};
+}
+function refreshEdges(){
+  if (!MAP || !MAP.positions) return renderMap();
+  const drawn = drawMovementEdges(viewModel(), MAP.positions, MAP.bounds);
+  MAP.edgeInfo = drawn.edgeInfo;
+}
+function pickEdge(pw){
+  if (!MAP || !MAP.edgeInfo || !MAP.edgeInfo.length || STATE.stage !== 'move') return null;
+  const scale = Math.max(VIEW.scale, 0.05);
+  const pad = 4 / scale;
+  let boxHit = null;
+  let boxD = Infinity;
+  MAP.edgeInfo.forEach(info => {
+    const b = info.box;
+    if (!b) return;
+    if (pw.x < b.x - pad || pw.x > b.x + b.w + pad || pw.y < b.y - pad || pw.y > b.y + b.h + pad) return;
+    const d = Math.hypot(pw.x - (b.x + b.w / 2), pw.y - (b.y + b.h / 2));
+    if (d < boxD){ boxD = d; boxHit = info; }
+  });
+  if (boxHit) return boxHit;
+  const boost = arrowBoost();
+  let best = (16 * boost) / scale;
+  let found = null;
+  MAP.edgeInfo.forEach(info => {
+    if (!info.p1 || !info.p2) return;
+    const limit = info.bundle ? best * 1.4 : best;
+    const d = info.c ? distToQuad(pw, info.p1, info.c, info.p2) : distToSeg(pw, info.p1, info.p2);
+    if (d < limit && (!found || d < found.d)) found = {info, d};
+  });
+  return found ? found.info : null;
+}
+const EMPTY_FLAGS = new Map();
+let auditMemo = null;
+function auditStamp(){
+  return [STATE._touch, STATE.cellList.length, STATE.removed.size, STATE.palletCount, STATE.stock.length, STATE.items.length].join('|');
+}
+function pushReason(bucket, text){
+  if (bucket.reasons.indexOf(text) >= 0) return;
+  if (bucket.reasons.length >= 8){ bucket.more = (bucket.more || 0) + 1; return; }
+  bucket.reasons.push(text);
+}
+function auditReport(){
+  const stamp = auditStamp();
+  if (auditMemo && auditMemo.stamp === stamp) return auditMemo.rep;
+  const idx = cellKeyIndex();
+  const by = new Map();
+  const slot = (cell) => {
+    const key = cellKey(cell);
+    let row = by.get(key);
+    if (!row){
+      const mapped = idx.get(key) || '';
+      row = {cell, key, mapped, onMap: !!mapped, qty:0, lines:0, reasons:[], more:0};
+      by.set(key, row);
+    }
+    return row;
+  };
+  STATE.stock.forEach(it => {
+    const row = slot(it.cell);
+    const q = Number(it.qty) || 0;
+    row.qty += q;
+    row.lines++;
+    if (!row.name && it.name) row.name = it.name;
+    if (q < 0) pushReason(row, 'В остатках ' + fmt(q) + ' шт — ' + (it.name || it.article || it.barcode || 'позиция'));
+  });
+  by.forEach(row => {
+    if (row.qty < 0) pushReason(row, 'Сумма остатков по ячейке ' + fmt(row.qty));
+  });
+  STATE.items.forEach(it => {
+    const end = Number(it.qEnd) || 0;
+    const start = Number(it.qStart) || 0;
+    if (end >= 0 && start >= 0) return;
+    const row = slot(it.cell);
+    const when = it.date ? (it.date.d + (it.date.t ? ' ' + it.date.t : '')) : '';
+    if (end < 0) pushReason(row, 'Движение ушло в ' + fmt(end) + (when ? ' · ' + when : '') + (it.name ? ' · ' + it.name : ''));
+    else if (start < 0) pushReason(row, 'В движении начальный остаток ' + fmt(start) + (when ? ' · ' + when : ''));
+  });
+  by.forEach(row => {
+    if (row.more) row.reasons.push('Ещё записей: ' + row.more);
+  });
+  const suspects = [];
+  const foreign = [];
+  by.forEach(row => {
+    const suspicious = row.reasons.length > 0 || row.qty < 0;
+    if (!row.onMap){
+      if (row.lines || suspicious) foreign.push(row);
+      return;
+    }
+    if (suspicious) suspects.push(row);
+  });
+  const byName = (a, b) => String(a.mapped || a.cell).localeCompare(String(b.mapped || b.cell), 'ru', {numeric:true});
+  suspects.sort(byName);
+  foreign.sort(byName);
+  const rep = {suspects, foreign};
+  auditMemo = {stamp, rep};
+  return rep;
+}
+function auditFlags(){
+  if (STATE.stage !== 'audit') return EMPTY_FLAGS;
+  const rep = auditReport();
+  if (auditMemo && auditMemo.flagsRep === rep && auditMemo.flags) return auditMemo.flags;
+  const map = new Map();
+  rep.suspects.forEach(row => { if (row.mapped) map.set(row.mapped, row); });
+  if (auditMemo){ auditMemo.flagsRep = rep; auditMemo.flags = map; }
+  return map;
+}
+const CODE128 = [
+  '212222','222122','222221','121223','121322','131222','122213','122312','132212','221213',
+  '221312','231212','112232','122132','122231','113222','123122','123221','223211','221132',
+  '221231','213212','223112','312131','311222','321122','321221','312212','322112','322211',
+  '212123','212321','232121','111323','131123','131321','112313','132113','132311','211313',
+  '231113','231311','112133','112331','132131','113123','113321','133121','313121','211331',
+  '231131','213113','213311','213131','311123','311321','331121','312113','312311','332111',
+  '314111','221411','431111','111224','111422','121124','121421','141122','141221','112214',
+  '112412','122114','122411','142112','142211','241211','221114','413111','241112','134111',
+  '111242','121142','121241','114212','124112','124211','411212','421112','421211','212141',
+  '214121','412121','111143','111341','131141','114113','114311','411113','411311','113141',
+  '114131','311141','411131','211412','211214','211232','2331112'
+];
+const EAN_L = ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+const EAN_G = ['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111'];
+const EAN_R = ['1110010','1100110','1101100','1000010','1011100','1001110','1010000','1000100','1001000','1110100'];
+const EAN_PAR = ['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
+function eanCheckDigit(d12){
+  let sum = 0;
+  for (let i = 0; i < 12; i++) sum += Number(d12[i]) * (i % 2 ? 3 : 1);
+  return (10 - (sum % 10)) % 10;
+}
+function ean13Bits(code){
+  const d = String(code || '');
+  if (!/^\d{13}$/.test(d)) return '';
+  if (eanCheckDigit(d.slice(0, 12)) !== Number(d[12])) return '';
+  const parity = EAN_PAR[Number(d[0])];
+  let bits = '101';
+  for (let i = 1; i <= 6; i++){
+    const n = Number(d[i]);
+    bits += (parity[i - 1] === 'L' ? EAN_L : EAN_G)[n];
+  }
+  bits += '01010';
+  for (let i = 7; i <= 12; i++) bits += EAN_R[Number(d[i])];
+  bits += '101';
+  return bits;
+}
+function code128Bits(text){
+  const s = String(text || '');
+  if (!s) return '';
+  const codes = [];
+  if (/^\d+$/.test(s) && s.length % 2 === 0){
+    codes.push(105);
+    for (let i = 0; i < s.length; i += 2) codes.push(parseInt(s.slice(i, i + 2), 10));
+  } else {
+    codes.push(104);
+    for (let i = 0; i < s.length; i++){
+      const c = s.charCodeAt(i);
+      if (c < 32 || c > 126) return '';
+      codes.push(c - 32);
+    }
+  }
+  let sum = codes[0];
+  for (let i = 1; i < codes.length; i++) sum += codes[i] * i;
+  codes.push(sum % 103);
+  codes.push(106);
+  let bits = '';
+  codes.forEach(v => {
+    const p = CODE128[v];
+    if (!p) return;
+    for (let i = 0; i < p.length; i++) bits += (i % 2 === 0 ? '1' : '0').repeat(Number(p[i]));
+  });
+  return bits;
+}
+function barcodeSVG(code){
+  const text = String(code || '').trim();
+  const bits = ean13Bits(text) || code128Bits(text);
+  if (!bits) return '';
+  const quiet = 9;
+  const width = bits.length + quiet * 2;
+  let x = quiet;
+  let rects = '';
+  for (let i = 0; i < bits.length; i++){
+    if (bits[i] !== '1'){ x++; continue; }
+    let j = i;
+    while (j < bits.length && bits[j] === '1') j++;
+    rects += '<rect x="' + x + '" y="0" width="' + (j - i) + '" height="32"/>';
+    x += j - i;
+    i = j - 1;
+  }
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + width + ' 32" preserveAspectRatio="none" shape-rendering="crispEdges">' + rects + '</svg>';
+}
+function minusPrintGroups(){
+  const idx = cellKeyIndex();
+  const by = new Map();
+  STATE.stock.forEach(it => {
+    const barcode = asBarcode(it.barcode);
+    const article = cleanCell(it.article);
+    const name = cleanCell(it.name);
+    const pk = barcode || (article + '\n' + name);
+    let g = by.get(pk);
+    if (!g){
+      g = {barcode, article, name, minus:[], plus:[]};
+      by.set(pk, g);
+    }
+    if (!g.name && name) g.name = name;
+    if (!g.article && article) g.article = article;
+    const q = Number(it.qty) || 0;
+    if (!q) return;
+    const cell = cleanCell(it.cell);
+    const slot = {cell, qty:q, on: idx.has(cellKey(cell))};
+    if (q < 0) g.minus.push(slot);
+    else g.plus.push(slot);
+  });
+  const out = [];
+  by.forEach(g => {
+    if (!g.minus.length) return;
+    g.minus.sort((a, b) => a.qty - b.qty || String(a.cell).localeCompare(String(b.cell), 'ru', {numeric:true}));
+    g.plus.sort((a, b) => b.qty - a.qty || String(a.cell).localeCompare(String(b.cell), 'ru', {numeric:true}));
+    out.push(g);
+  });
+  out.sort((a, b) => String(a.minus[0].cell).localeCompare(String(b.minus[0].cell), 'ru', {numeric:true}) || String(a.name).localeCompare(String(b.name), 'ru'));
+  return out;
+}
+function cellQtyList(list, sign, limit){
+  const shown = list.slice(0, limit);
+  let text = shown.map(c => c.cell + ' ' + (sign < 0 ? '−' : '+') + fmt(Math.abs(c.qty))).join(' · ');
+  if (list.length > shown.length) text += ' · ещё ' + (list.length - shown.length);
+  return text;
+}
+function walkParts(cell){
+  const key = cellKey(cell);
+  const p = parseCell(key);
+  const m = String(p.line || '').match(/^([A-Z]+)(\d+)?(.*)$/);
+  return {
+    special: p.special ? 1 : 0,
+    letter: m ? m[1] : key,
+    num: m && m[2] ? Number(m[2]) : 0,
+    rest: m ? m[3] : '',
+    slot: p.slot || 0,
+    key,
+  };
+}
+function cmpWalk(a, b){
+  const A = walkParts(a), B = walkParts(b);
+  if (A.special !== B.special) return A.special - B.special;
+  if (A.letter !== B.letter) return A.letter < B.letter ? -1 : 1;
+  if (A.num !== B.num) return A.num - B.num;
+  if (A.rest !== B.rest) return A.rest < B.rest ? -1 : 1;
+  if (A.slot !== B.slot) return A.slot - B.slot;
+  return A.key < B.key ? -1 : (A.key > B.key ? 1 : 0);
+}
+function seekLine(plus){
+  const on = plus.filter(c => c.on);
+  const off = plus.filter(c => !c.on);
+  if (!on.length && !off.length) return 'Искать: больше нигде нет, только пересчитать эту ячейку';
+  let text = '';
+  if (on.length) text += 'Искать на карте: ' + cellQtyList(on, 1, 4);
+  if (off.length) text += (text ? '<br>' : '') + 'Другой склад: ' + cellQtyList(off, 1, 3);
+  return text;
+}
+function printMinusSheet(){
+  const groups = minusPrintGroups();
+  if (!groups.length){ toast('Нет товаров с минусом'); return; }
+  const win = window.open('', 'minus-print');
+  if (!win){ toast('Браузер закрыл окно печати'); return; }
+  const when = new Date().toLocaleString('ru-RU', {timeZone:'Europe/Moscow', day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'});
+  const stops = [];
+  groups.forEach(g => g.minus.forEach(m => stops.push({g, m})));
+  stops.sort((a, b) => cmpWalk(a.m.cell, b.m.cell));
+  let body = '';
+  stops.forEach((stop, i) => {
+    const g = stop.g;
+    const svg = barcodeSVG(g.barcode);
+    body += '<article class="item"><div class="n">' + (i + 1) + '</div><div class="bc">' + (svg || '<div class="nobc">нет шк</div>');
+    body += '<div class="num">' + esc(g.barcode || '—') + '</div></div><div class="txt">';
+    body += '<div class="where">Проверить <b>' + esc(stop.m.cell) + '</b> · не хватает <b>' + fmt(Math.abs(stop.m.qty)) + '</b></div>';
+    body += '<div class="name">' + esc(g.name || 'Без названия') + '</div>';
+    body += '<div class="meta">арт ' + esc(g.article || '—') + '</div>';
+    body += '<div class="seek">' + seekLine(g.plus) + '</div>';
+    body += '</div></article>';
+  });
+  const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Проверка минусов</title><style>'
+    + '@page{size:A4 portrait;margin:5mm 5mm 7mm}'
+    + '*{box-sizing:border-box}body{margin:0;color:#111;font:7pt/1.15 Arial,sans-serif}'
+    + 'h1{font-size:9pt;margin:0 0 1mm;font-weight:700}'
+    + '.note{font-size:6.5pt;color:#333;margin:0 0 1.6mm}'
+    + '.grid{column-count:2;column-gap:3mm}'
+    + '.item{break-inside:avoid;display:flex;gap:1.2mm;padding:0.8mm 0;border-bottom:0.15mm solid #ccc}'
+    + '.n{flex:0 0 4.5mm;font-weight:800;font-size:8pt}'
+    + '.bc{flex:0 0 27mm}.bc svg{display:block;width:27mm;height:7mm;background:#fff}'
+    + '.num{font:5.5pt/1.1 ui-monospace,Consolas,monospace;text-align:center}'
+    + '.nobc{height:7mm;display:flex;align-items:center;justify-content:center;border:0.2mm dashed #999;font-size:6pt}'
+    + '.txt{min-width:0;flex:1}'
+    + '.where{font-size:7.5pt}.name{font-weight:700;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}'
+    + '.meta{color:#333}.seek{margin-top:.3mm}'
+    + '</style></head><body>'
+    + '<h1>Обход · ' + stops.length + ' ячеек проверить · ' + groups.length + ' товаров · ' + esc(when) + '</h1>'
+    + '<p class="note">Идите по номерам вдоль рядов. Проверить — пересчитать эту ячейку, число рядом это сколько не хватает. Искать на карте — куда идти, если здесь пусто или не сошлось, сначала где штук больше. Другой склад — не на этой карте. Штрихкод сканировать. Печать 100%.</p>'
+    + '<div class="grid">' + body + '</div></body></html>';
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+  const go = () => { try { win.focus(); win.print(); } catch (_) {} };
+  setTimeout(go, 200);
+}
+function movementRows(){
+  return STATE.items.slice().sort((a, b) => dateKey(b).localeCompare(dateKey(a)) || String(b.reg || '').localeCompare(String(a.reg || ''), 'ru'));
+}
+function productReport(){
+  const idx = cellKeyIndex();
+  const groups = new Map();
+  STATE.stock.forEach(it => {
+    const pk = (it.barcode || '') + '\n' + (it.article || '') + '\n' + (it.name || '');
+    let g = groups.get(pk);
+    if (!g){
+      g = {name:it.name || '', article:it.article || '', barcode:it.barcode || '', qty:0, cells:[]};
+      groups.set(pk, g);
+    }
+    const q = Number(it.qty) || 0;
+    g.qty += q;
+    const key = cellKey(it.cell);
+    const prev = g.cells.find(c => c.key === key);
+    if (prev) prev.qty += q;
+    else g.cells.push({cell:it.cell, key, qty:q, on: idx.has(key)});
+  });
+  const arr = [...groups.values()];
+  arr.forEach(g => {
+    g.cells.sort((a, b) => a.qty - b.qty || a.cell.localeCompare(b.cell, 'ru', {numeric:true}));
+    g.min = g.cells.length ? g.cells[0].qty : 0;
+  });
+  arr.sort((a, b) => a.min - b.min || String(a.name).localeCompare(String(b.name), 'ru'));
+  return arr;
+}
+let sideSig = '';
+function updateSide(){
+  const body = $('#sideBody');
+  if (!body) return;
+  const rep = auditReport();
+  document.querySelectorAll('#side [data-tab]').forEach(btn => {
+    btn.classList.toggle('on', btn.getAttribute('data-tab') === STATE.sideTab);
+  });
+  const auditTab = $('#side [data-tab="audit"]');
+  if (auditTab) auditTab.textContent = rep.suspects.length ? ('Проверка (' + rep.suspects.length + ')') : 'Проверка';
+  const sig = STATE.sideTab + '|' + auditStamp() + '|' + getAllCells().length + '|' + String(STATE.query || '');
+  if (sig === sideSig) return;
+  sideSig = sig;
+  const facts = $('#sideFacts');
+  if (facts){
+    const q = String(STATE.query || '').trim();
+    facts.innerHTML = '<button type="button" class="fact" data-fact="stock">' + (q ? ('Ищем «' + esc(q) + '»') : 'Весь склад') + '</button>'
+      + '<button type="button" class="fact warn" data-fact="audit">Минус ' + rep.suspects.length + '</button>'
+      + '<button type="button" class="fact miss" data-fact="foreign">Нет на карте ' + rep.foreign.length + '</button>';
+  }
+  let html = '';
+  if (STATE.sideTab === 'audit'){
+    html += '<div class="sub">Жёлтые ячейки с ! — их стоит пересчитать по факту. Причина написана рядом. <button type="button" class="linkbtn" data-print="minus">Печать A4</button></div>';
+    if (!rep.suspects.length) html += '<div class="empty">На карте нет ячеек с минусом</div>';
+    rep.suspects.forEach(row => {
+      html += '<div class="side-row" data-cell="' + esc(row.mapped || row.cell) + '"><b>! ' + esc(row.mapped || row.cell) + '</b>';
+      html += '<div>сумма ' + fmt(row.qty) + '</div>';
+      row.reasons.forEach(r => { html += '<div class="reason">' + esc(r) + '</div>'; });
+      html += '</div>';
+    });
+    html += '<div class="sub" style="margin-top:12px">Другой склад · ' + rep.foreign.length + ' ячеек нет на этой карте</div>';
+    if (!rep.foreign.length) html += '<div class="empty">Все ячейки остатков есть на карте</div>';
+    rep.foreign.forEach(row => {
+      html += '<div class="side-row" data-cell="' + esc(row.cell) + '"><b>' + esc(row.cell) + '</b>';
+      html += '<div class="off">не открыта на этой карте</div>';
+      html += '<div>сумма ' + fmt(row.qty) + ' · ' + row.lines + ' поз.</div>';
+      row.reasons.forEach(r => { html += '<div class="reason">' + esc(r) + '</div>'; });
+      html += '</div>';
+    });
+  } else {
+    const products = productReport();
+    let offCells = 0;
+    const seenOff = new Set();
+    products.forEach(p => p.cells.forEach(c => { if (!c.on && !seenOff.has(c.key)){ seenOff.add(c.key); offCells++; } }));
+    html += '<div class="sub">' + products.length + ' товаров · ' + STATE.stock.length + ' позиций';
+    if (offCells) html += ' · другой склад ' + offCells + ' ячеек';
+    html += '</div>';
+    if (!products.length) html += '<div class="empty">Остатки ещё не загружены</div>';
+    products.forEach(p => {
+      const neg = p.qty < 0;
+      html += '<div class="side-row"><b' + (neg ? ' class="neg"' : '') + '>' + esc(p.name || 'Без названия') + '</b>';
+      html += '<div class="meta">' + esc(p.article || '—') + ' · ' + esc(p.barcode || '—') + ' · <b' + (neg ? ' class="neg"' : '') + '>' + fmt(p.qty) + '</b></div>';
+      p.cells.slice(0, 10).forEach(c => {
+        html += '<span class="chip' + (c.on ? '' : ' off') + '" data-cell="' + esc(c.cell) + '">' + esc(c.cell) + ' ' + fmt(c.qty) + (c.on ? '' : ' · не здесь') + '</span>';
+      });
+      if (p.cells.length > 10) html += '<div class="meta">ещё ячеек: ' + (p.cells.length - 10) + '</div>';
+      html += '</div>';
+    });
+  }
+  body.innerHTML = html;
+}
+function syncToolUI(){
+  const cam = $('#addCamera');
+  const zone = $('#addZone');
+  if (cam) cam.classList.toggle('on', placeTool === 'camera');
+  if (zone) zone.classList.toggle('on', placeTool === 'zone');
+  if (canvas) canvas.classList.toggle('placing', !!placeTool);
+  const layer = $('#camLayer');
+  const cams = camerasVisible();
+  if (layer){
+    layer.classList.toggle('on', cams);
+    layer.textContent = cams ? 'Камеры' : 'Без камер';
+    layer.title = cams ? 'Камеры видны в этом режиме карты' : 'В этом режиме камер нет';
+  }
+  const side = $('#side');
+  if (side) side.classList.toggle('is-closed', STATE.sideOpen === false);
+  document.body.classList.toggle('side-closed', STATE.sideOpen === false);
+  const opener = $('#sideOpen');
+  if (opener) opener.hidden = STATE.sideOpen !== false;
+}
+function setSideOpen(open){
+  STATE.sideOpen = !!open;
+  sideSig = '';
+  syncToolUI();
+  updateSide();
+}
+function toggleCameras(){
+  const on = camerasVisible();
+  if (STATE.stage === 'move') STATE.camMove = !on;
+  else if (STATE.stage === 'audit') STATE.camAudit = !on;
+  else STATE.camStock = !on;
+  placeTool = null;
+  syncToolUI();
+  renderMap();
+  autosaveLayout(true);
+}
+function sidePad(){
+  const side = $('#side');
+  if (!side) return {left:28, right:28, top:78, bottom:28};
+  const r = side.getBoundingClientRect();
+  if (r.width < 40 || r.height < 40) return {left:28, right:28, top:78, bottom:28};
+  if (r.top > window.innerHeight * 0.45){
+    return {left:16, right:16, top:78, bottom: Math.max(28, window.innerHeight - r.top + 12)};
+  }
+  return {left:28, right: Math.max(28, window.innerWidth - r.left + 12), top:78, bottom:28};
+}
+function buildCamerasJSON(){
+  return {kind:'cameras', version:1, timestamp:new Date().toISOString(), cameras:STATE.cameras};
+}
+function buildZonesJSON(){
+  return {kind:'zones', version:1, timestamp:new Date().toISOString(), zones:STATE.zones};
+}
+function buildStockJSON(){
+  return {kind:'stock', version:1, timestamp:new Date().toISOString(), items:STATE.stock};
+}
+function buildAuditJSON(){
+  const rep = auditReport();
+  return {
+    kind:'audit', version:1, timestamp:new Date().toISOString(),
+    check: rep.suspects.map(row => ({cell: row.mapped || row.cell, qty: row.qty, reasons: row.reasons})),
+    otherWarehouse: rep.foreign.map(row => ({cell: row.cell, qty: row.qty, lines: row.lines, reasons: row.reasons})),
+  };
+}
+async function fetchKind(url, kind, apply){
+  try {
+    const res = await fetch(url, {cache:'no-store'});
+    if (!res.ok) return;
+    const obj = await res.json();
+    if (!obj || obj.kind !== kind) return;
+    apply(obj);
+  } catch (_) {}
+}
+function renderMap(){
+  if (!world) return;
+  const W = window.innerWidth, H = window.innerHeight;
+  const {base} = computeLayout();
+  const view = viewModel();
+  const stats = view.stats;
+  let maxStock = 1;
+  stats.forEach(s => { if (s.ops > 0 && s.end > maxStock) maxStock = s.end; });
+
+  world.position.set(VIEW.tx, VIEW.ty);
+  world.scale.set(VIEW.scale);
+
+  const positions = {};
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  Object.entries(base).forEach(([cell, b]) => {
+    const off = CELL_OFFSETS[cell] || {dx:0, dy:0};
+    const pos = {x:b.x + off.dx, y:b.y + off.dy, w:b.w, h:b.h};
+    positions[cell] = pos;
+    minX = Math.min(minX, pos.x);
+    minY = Math.min(minY, pos.y);
+    maxX = Math.max(maxX, pos.x + pos.w);
+    maxY = Math.max(maxY, pos.y + pos.h);
+  });
+  if (!isFinite(minX)){ minX = 0; minY = 0; maxX = 0; maxY = 0; }
+
+  const drawn = drawMovementEdges(view, positions, {minX, minY, maxX, maxY});
+  const edgeInfo = drawn.edgeInfo;
+  const flowHits = drawn.flowHits;
+
+  const hit = [];
+  const alive = new Set();
+  const paint = paintMatches();
+  let maxAbs = 1;
+  if (!paint){
+    stockIndex().forEach(g => { if (Math.abs(g.qty) > maxAbs) maxAbs = Math.abs(g.qty); });
+  }
+  Object.entries(base).forEach(([cell, b]) => {
+    const pos = positions[cell];
+    const off = CELL_OFFSETS[cell] || {dx:0, dy:0, pinned:false};
+    const st = statOf(stats, cell);
+    const used = st.ops > 0;
+    const selected = STATE.selectedCells.has(cell);
+    const hovered = STATE.hoveredCell === cell;
+    const mark = paint ? paint.get(cellKey(cell)) : null;
+    const stockG = stockIndex().get(cellKey(cell));
+    const flag = auditFlags().get(cell);
+    let fill = '#3a3b40';
+    if (paint){
+      fill = mark ? heatColor(mark.t) : '#2a2b30';
+    } else if (flag){
+      fill = '#e0b15a';
+    } else if (STATE.stage === 'stock'){
+      if (stockG && stockG.lines.length){
+        const t = Math.min(1, Math.abs(stockG.qty) / maxAbs);
+        fill = mixColor('#3a3b40', '#c8c8ce', Math.max(0.2, t));
+      }
+    } else if (used){
+      const t = Math.min(1, Math.max(0, st.end) / maxStock);
+      fill = mixColor('#4a4b52', '#b4b4ba', Math.max(0.14, t));
+    }
+    if (hovered && !selected) fill = mixColor(fill, '#ffffff', 0.1);
+    const loose = looseCells.has(cell);
+    const stroke = loose ? '#ffb020' : (selected ? '#3b82f6' : (flag ? '#f4e2b0' : (mark ? '#f4f1e8' : (off.pinned ? '#c8c8ce' : (used ? '#6e6f76' : '#4a4b52')))));
+    const lw = loose ? 3 : (selected ? 3 : (mark ? 2.5 : (off.pinned ? 2 : 1)));
+    const textColor = paint && !mark ? '#8d8d96' : (luminance(fill) < 150 ? '#f2f2f2' : '#1a1b1e');
+    const rankText = mark && mark.rank ? String(mark.rank) : (flag ? '!' : '');
+    const sig = fill + '|' + stroke + '|' + lw + '|' + (off.pinned ? 1 : 0) + '|' + (loose ? 1 : 0) + '|' + textColor + '|' + b.w + '|' + b.h + '|' + rankText;
+    const viewCell = ensureCellView(cell);
+    alive.add(cell);
+    viewCell.root.visible = true;
+    viewCell.root.position.set(pos.x, pos.y);
+    if (viewCell.sig !== sig){
+      viewCell.sig = sig;
+      viewCell.gfx.clear();
+      viewCell.gfx.roundRect(1, 1, Math.max(4, b.w - 2), Math.max(4, b.h - 2), 8);
+      viewCell.gfx.fill(cssToHex(fill));
+      viewCell.gfx.stroke({width:lw, color:cssToHex(stroke)});
+      if (off.pinned){
+        viewCell.gfx.rect(b.w - 10, 5, 4, 4);
+        viewCell.gfx.fill(0xe6e6e6);
+      }
+      if (rankText){
+        viewCell.gfx.circle(20, 18, 13);
+        viewCell.gfx.fill(0x1a1b1e);
+      }
+      viewCell.rank.visible = !!rankText;
+      viewCell.rank.text = rankText;
+      viewCell.rank.position.set(20, 18);
+      viewCell.label.text = cell;
+      viewCell.label.style.fill = textColor;
+      viewCell.label.scale.set(1);
+      const maxW = Math.max(8, b.w - (rankText ? 40 : 22));
+      const maxH = Math.max(8, b.h - 14);
+      const fit = Math.min(maxW / Math.max(1, viewCell.label.width), maxH / Math.max(1, viewCell.label.height));
+      viewCell.label.scale.set(fit);
+    }
+    viewCell.label.position.set(rankText ? b.w / 2 + 8 : b.w / 2, b.h / 2);
+    hit.push({cell, x:pos.x, y:pos.y, w:b.w, h:b.h});
+  });
+  cellViews.forEach((v, cell) => {
+    if (alive.has(cell)) return;
+    v.root.destroy({children:true});
+    cellViews.delete(cell);
+  });
+
+  marqueeGfx.clear();
+  if (MARQUEE && MARQUEE.active){
+    const x1 = Math.min(MARQUEE.startWorld.x, MARQUEE.currentWorld.x);
+    const y1 = Math.min(MARQUEE.startWorld.y, MARQUEE.currentWorld.y);
+    const x2 = Math.max(MARQUEE.startWorld.x, MARQUEE.currentWorld.x);
+    const y2 = Math.max(MARQUEE.startWorld.y, MARQUEE.currentWorld.y);
+    marqueeGfx.rect(x1, y1, Math.max(1, x2 - x1), Math.max(1, y2 - y1));
+    marqueeGfx.fill({color:0x3b82f6, alpha:0.16});
+    marqueeGfx.stroke({width:2, color:0x3b82f6, alpha:0.95});
+  }
+
+  renderMarkers();
+  flowHits.forEach(h => hit.push(h));
+  MAP = {W, H, hit, base, edgeInfo, positions, bounds:{minX, minY, maxX, maxY}};
+  updateChrome();
+}
+
+function plural(n, one, few, many){
+  const a = Math.abs(n) % 100, b = a % 10;
+  if (a > 10 && a < 20) return many;
+  if (b > 1 && b < 5) return few;
+  if (b === 1) return one;
+  return many;
+}
+function updateChrome(){
+  const n = MAP && MAP.hit ? MAP.hit.filter(h => !h.flow).length : getAllCells().length;
+  const sel = STATE.selectedCells.size;
+  const stockCells = stockIndex().size;
+  let text;
+  const model = searchModel();
+  if (model){
+    const places = new Set();
+    model.products.forEach(p => p.lines.forEach(l => places.add(l.key)));
+    text = model.products.length + ' ' + plural(model.products.length, 'товар', 'товара', 'товаров')
+      + ' · ' + places.size + ' ' + plural(places.size, 'ячейка', 'ячейки', 'ячеек');
+  } else if (STATE.stage === 'audit'){
+    const rep = auditReport();
+    text = rep.suspects.length + ' ' + plural(rep.suspects.length, 'ячейка', 'ячейки', 'ячеек') + ' проверить · другой склад ' + rep.foreign.length;
+  } else if (STATE.stage === 'stock'){
+    text = n + ' на карте · ' + stockCells + ' в базе · ' + STATE.stock.length + ' ' + plural(STATE.stock.length, 'позиция', 'позиции', 'позиций');
+  } else {
+    const vm = viewModel();
+    const m = vm.items.length;
+    text = n + ' ' + plural(n, 'ячейка', 'ячейки', 'ячеек') + ' · ' + m + ' ' + plural(m, 'движение', 'движения', 'движений') + ' · линий ' + vm.flow.length;
+  }
+  if (sel) text += ' · выделено ' + sel;
+  const loaded = STATE.items.length > 0;
+  $('#flowLegend').hidden = !loaded;
+  if (loaded){
+    const shown = STATE._arrowShown || 0;
+    const total = STATE._arrowTotal || STATE.flow.length;
+    $('#flowTitle').textContent = STATE.stage === 'move'
+      ? ('На карте ' + shown + ' из ' + total)
+      : ('Движение загружено · ' + STATE.items.length);
+  }
+  $('#status').textContent = text;
+  $('#deleteCell').disabled = sel === 0;
+  $('#renameCell').disabled = sel !== 1;
+  $('#pinCell').disabled = sel === 0;
+  updateDetail();
+  updatePick();
+  updateSide();
+}
+function typeName(t){
+  if (t === 'in') return 'Приход';
+  if (t === 'out') return 'Расход';
+  return 'Перемещение';
+}
+function dateKey(item){
+  if (!item || !item.date || !item.date.d) return '';
+  const p = String(item.date.d).split('.');
+  if (p.length < 3) return '';
+  return p[2] + p[1] + p[0] + (item.date.t || '');
+}
+function stockLinesFor(cell){
+  const g = stockIndex().get(cellKey(cell));
+  return g ? g.lines : [];
+}
+function stockBlock(lines, limit){
+  if (!lines.length) return '<div class="empty">В базе нет товаров этой ячейки</div>';
+  const cap = limit || 40;
+  let html = '';
+  lines.slice(0, cap).forEach(x => {
+    html += '<div class="mv" title="' + esc(x.name) + '"><span>' + esc(x.name)
+      + '<br><span class="meta">' + esc(x.article || '—') + ' · ' + esc(x.barcode || '—') + '</span></span><b>'
+      + fmt(x.qty) + '</b></div>';
+  });
+  if (lines.length > cap) html += '<div class="empty">ещё ' + (lines.length - cap) + '</div>';
+  return html;
+}
+let detailSig = '';
+function updateDetail(){
+  const el = $('#detail');
+  const cellKeySig = STATE.selectedCells.size === 1 ? [...STATE.selectedCells][0] : '';
+  const picked = STATE.pickedEdge;
+  const pickSig = picked ? ((picked.bundle ? 'b' : 'e') + '|' + picked.from + '|' + picked.to + '|' + (picked.reg || '') + '|' + (picked.count || 1)) : '';
+  const sig = cellKeySig + '|' + STATE.stage + '|' + STATE.period + '|' + periodDateValue() + '|' + (searchModel() ? 's' : '') + '|' + STATE.stock.length + '|' + STATE._rev + '|' + pickSig;
+  if (sig === detailSig) return;
+  detailSig = sig;
+  syncArrowBlink();
+  if (searchModel()){
+    el.hidden = true;
+    return;
+  }
+  if (picked && STATE.stage === 'move'){
+    const out = isOutEdge(picked);
+    let html = '';
+    if (!out) html = arrowLinesHtml(picked.lines && picked.lines.length ? picked.lines : [picked]);
+    else {
+      const rows = (picked.lines && picked.lines.length ? picked.lines : (picked.sample || [picked])).slice()
+        .sort((a, b) => String(dateKey(b)).localeCompare(String(dateKey(a))));
+      html = '<div class="sub">Расход из ' + esc(picked.from) + '</div>';
+      rows.forEach(x => {
+        html += '<div class="aline"><span class="when">[' + esc(moveWhen(x) || 'без даты') + ']</span> −' + fmt(moveQty(x)) + ' шт';
+        if (x.barcode) html += ' · ШК ' + esc(x.barcode);
+        if (x.name) html += '<br>' + esc(x.name);
+        html += '</div>';
+      });
+    }
+    el.innerHTML = html;
+    placeArrowCard(el);
+    el.hidden = false;
+    return;
+  }
+  clearArrowCard(el);
+  if (STATE.stage === 'move'){
+    el.hidden = true;
+    return;
+  }
+  if (STATE.selectedCells.size !== 1){
+    el.hidden = true;
+    return;
+  }
+  const cell = [...STATE.selectedCells][0];
+  const lines = stockLinesFor(cell);
+  const sum = lines.reduce((s, x) => s + (Number(x.qty) || 0), 0);
+  let html = '<h3>' + esc(cell) + '</h3>';
+  if (STATE.stage === 'move'){
+    const rows = viewModel().items.filter(x => cellKey(x.cell) === cellKey(cell)).slice().sort((a, b) => dateKey(b).localeCompare(dateKey(a)));
+    const st = statOf(viewModel().stats, cell);
+    html += '<div class="sub">За ' + esc(periodLabel()) + ' · остаток ' + fmt(st.end) + ' · приход ' + fmt(st.inQ) + ' · расход ' + fmt(st.outQ) + '</div>';
+    if (!rows.length) html += '<div class="empty">Нет движений за выбранный период</div>';
+    else {
+      rows.slice(0, 40).forEach(x => {
+        const when = x.date ? (x.date.d + (x.date.t ? ' ' + x.date.t : '')) : 'без даты';
+        const q = x.qIn > 0 ? '+' + fmt(x.qIn) : (x.qOut > 0 ? '−' + fmt(x.qOut) : fmt(0));
+        html += '<div class="mv" title="' + esc(x.reg) + '"><span>' + esc(when) + ' · ' + esc(x.docType || typeName(x.type));
+        if (x.name) html += '<br>' + esc(x.name);
+        if (x.article || x.barcode) html += '<br><span class="meta">' + esc(x.article || '—') + ' · ' + esc(x.barcode || '—') + '</span>';
+        html += '</span><b>' + q + '</b></div>';
+      });
+      if (rows.length > 40) html += '<div class="empty">ещё ' + (rows.length - 40) + '</div>';
+    }
+    if (lines.length){
+      html += '<div class="sub" style="margin-top:10px">Сейчас в ячейке · ' + fmt(sum) + ' шт</div>';
+      html += stockBlock(lines, 8);
+    }
+  } else if (STATE.stage === 'audit'){
+    const hitAudit = auditReport().suspects.find(s => s.mapped === cell || cellKey(s.cell) === cellKey(cell));
+    html += '<div class="sub">Что проверить по факту</div>';
+    if (!hitAudit) html += '<div class="empty">По этой ячейке минуса нет</div>';
+    else hitAudit.reasons.forEach(r => { html += '<div class="mv"><span class="reason">' + esc(r) + '</span></div>'; });
+    html += '<div class="sub" style="margin-top:10px">Остатки · ' + fmt(sum) + ' шт</div>';
+    html += stockBlock(lines, 12);
+  } else {
+    html += '<div class="sub">' + lines.length + ' ' + plural(lines.length, 'позиция', 'позиции', 'позиций')
+      + ' · ' + fmt(sum) + ' шт · от меньшего остатка</div>';
+    html += stockBlock(lines, 40);
+  }
+  el.innerHTML = html;
+  el.hidden = false;
+}
+let pickSig = '';
+function updatePick(){
+  const el = $('#pick');
+  const model = searchModel();
+  const sel = STATE.selectedCells.size === 1 ? [...STATE.selectedCells][0] : '';
+  const sig = (model ? STATE.query : '') + '|' + sel + '|' + STATE.stock.length + '|' + getAllCells().length + '|' + STATE._rev;
+  if (sig === pickSig) return;
+  pickSig = sig;
+  if (!model){ el.hidden = true; el.innerHTML = ''; return; }
+  const idx = cellKeyIndex();
+  if (!model.products.length){
+    el.innerHTML = '<h3>Ничего не найдено</h3><div class="sub">Штрихкод, артикул или часть названия</div>';
+    el.hidden = false;
+    return;
+  }
+  let html = '<h3>Подбор</h3>';
+  html += '<div class="route-legend">'
+    + '<div class="route-end"><span class="rk" style="background:#3ecf8e;color:#1a1b1e">1</span><div><b>Сначала</b><span class="meta">меньший остаток</span></div></div>'
+    + '<div class="route-track"></div>'
+    + '<div class="route-end"><span class="rk" style="background:#ff7a1a;color:#1a1b1e">N</span><div><b>Потом</b><span class="meta">больший остаток</span></div></div>'
+    + '</div>';
+  html += '<div class="sub">Идите по номерам: от зелёного к оранжевому'
+    + (model.products.length > 1 ? '. Нажмите товар — маршрут только по нему.' : '') + '</div>';
+  model.products.slice(0, 30).forEach(p => {
+    const on = p.lines.filter(l => idx.has(l.key)).length;
+    html += '<div class="prod">';
+    html += '<div class="prod-h" data-barcode="' + esc(p.barcode) + '" data-article="' + esc(p.article) + '">'
+      + esc(p.name || 'Без названия')
+      + '<div class="meta">' + esc(p.article || '—') + ' · ' + esc(p.barcode || '—')
+      + ' · ' + p.lines.length + ' ' + plural(p.lines.length, 'ячейка', 'ячейки', 'ячеек')
+      + ' · на карте ' + on + ' · от ' + fmt(p.min) + ' до ' + fmt(p.max) + '</div></div>';
+    p.lines.slice(0, 40).forEach(l => {
+      const mapped = idx.get(l.key);
+      html += '<div class="pick-row" data-cell="' + esc(l.cell) + '" data-on="' + (mapped ? '1' : '0') + '">';
+      html += '<div class="rk" style="background:' + heatColor(l.t) + ';color:#1a1b1e">' + l.rank + '</div>';
+      html += '<div><div class="where">' + esc(mapped || l.cell) + '</div>';
+      if (!mapped) html += '<div class="off">нет на карте</div>';
+      html += '</div>';
+      html += '<div class="q" style="color:' + heatColor(l.t) + '">' + fmt(l.qty);
+      if (!mapped) html += '<div><button type="button" class="linkbtn" data-add="' + esc(l.cell) + '">На карту</button></div>';
+      html += '</div></div>';
+    });
+    if (p.lines.length > 40) html += '<div class="empty">ещё ' + (p.lines.length - 40) + '</div>';
+    html += '</div>';
+  });
+  if (model.products.length > 30) html += '<div class="empty">ещё товаров: ' + (model.products.length - 30) + '</div>';
+  if (STATE.selectedCells.size === 1){
+    const cell = [...STATE.selectedCells][0];
+    const lines = stockLinesFor(cell);
+    html += '<div class="prod"><div class="prod-h">В ячейке ' + esc(cell) + '</div>';
+    html += stockBlock(lines, 12);
+    html += '</div>';
+  }
+  el.innerHTML = html;
+  el.hidden = false;
+}
+
+function screenToWorld(p){
+  return {x:(p.x - VIEW.tx) / VIEW.scale, y:(p.y - VIEW.ty) / VIEW.scale};
+}
+function hitCellAt(worldPt){
+  if (!MAP || !MAP.hit) return null;
+  for (let i = MAP.hit.length - 1; i >= 0; i--){
+    const h = MAP.hit[i];
+    if (worldPt.x >= h.x && worldPt.x <= h.x + h.w && worldPt.y >= h.y && worldPt.y <= h.y + h.h) return h;
+  }
+  return null;
+}
+function rectsIntersect(a, b){
+  return !(a.x2 < b.x || b.x + b.w < a.x1 || a.y2 < b.y || b.y + b.h < a.y1);
+}
+function localPos(e){
+  const r = canvas.getBoundingClientRect();
+  return {x:e.clientX - r.left, y:e.clientY - r.top};
+}
+let looseCells = new Set();
+let clickStamp = null;
+function noteClick(key){
+  const now = Date.now();
+  const dbl = !!(clickStamp && !clickStamp.moved && (now - clickStamp.t) < 500 && clickStamp.key === key);
+  clickStamp = {t: now, key, moved: false};
+  return dbl;
+}
+function markClickMoved(){
+  if (clickStamp) clickStamp.moved = true;
+}
+function armLoose(cell){
+  if (!STATE.selectedCells.has(cell)){
+    STATE.selectedCells.clear();
+    STATE.selectedCells.add(cell);
+  }
+  const next = new Set(STATE.selectedCells);
+  const grew = [...next].some(c => !looseCells.has(c)) || next.size !== looseCells.size;
+  looseCells = next;
+  if (grew) toast(looseCells.size > 1 ? 'Можно двигать выделенные: зажмите и тяните' : 'Можно двигать: зажмите и тяните');
+}
+function disarmLoose(){
+  if (!looseCells.size) return false;
+  looseCells = new Set();
+  toast('Ячейка снова закреплена');
+  return true;
+}
+function startCellDrag(pw){
+  const starts = {};
+  looseCells.forEach(c => {
+    const o = CELL_OFFSETS[c] || {dx:0, dy:0, pinned:false};
+    starts[c] = {dx: o.dx || 0, dy: o.dy || 0};
+  });
+  dragState = {movable: [...looseCells], starts, startWorld: pw, moved: false};
+  canvas.classList.add('dragging');
+}
+
+canvas.addEventListener('mousedown', e => {
+  if (Date.now() - lastTouchAt < 700) return;
+  if (!MAP) return;
+  const p = localPos(e);
+  const pw = screenToWorld(p);
+  const hit = hitCellAt(pw);
+
+  if (e.button === 2 || e.altKey){
+    panState = {x:p.x, y:p.y, tx:VIEW.tx, ty:VIEW.ty, moved:false};
+    e.preventDefault();
+    return;
+  }
+
+  if (e.button === 0 && placeTool && !e.ctrlKey && !e.metaKey && !e.shiftKey){
+    placeMarkerAt(placeTool, pw);
+    e.preventDefault();
+    return;
+  }
+
+  if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey){
+    const mk = hitMarker(pw);
+    if (mk){
+      const obj = markerBy(mk.kind, mk.id);
+      STATE.markerSel = {kind:mk.kind, id:mk.id};
+      STATE.selectedCells.clear();
+      if (obj){
+        markerDrag = {
+          kind:mk.kind, id:mk.id, part:mk.part,
+          startWorld:pw, moved:false,
+          x:obj.x, y:obj.y, w:obj.w || 0, h:obj.h || 0,
+          aimX:obj.aimX, aimY:obj.aimY,
+        };
+        canvas.classList.add('dragging');
+      }
+      renderMap();
+      e.preventDefault();
+      return;
+    }
+  }
+
+  if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !placeTool){
+    const edgeHit = pickEdge(pw);
+    if (edgeHit){
+      STATE.pickedEdge = edgeHit.e;
+      STATE.arrowPop = {x: e.clientX, y: e.clientY};
+      STATE.hoveredEdgeIdx = edgeHit.idx;
+      STATE.selectedCells.clear();
+      STATE.hoveredCell = null;
+      detailSig = '';
+      renderMap();
+      e.preventDefault();
+      return;
+    }
+  }
+
+  if (e.ctrlKey || e.metaKey){
+    ctrlTap.used = true;
+    ctrlPress = {hit, worldStart:pw};
+    MARQUEE = {active:true, startWorld:pw, currentWorld:pw, addToSelection:false};
+    canvas.style.cursor = '';
+    canvas.classList.add('marquee');
+    e.preventDefault();
+    return;
+  }
+
+  if (e.shiftKey && hit && !hit.flow){
+    if (STATE.selectedCells.has(hit.cell)) STATE.selectedCells.delete(hit.cell);
+    else STATE.selectedCells.add(hit.cell);
+    renderMap();
+    e.preventDefault();
+    return;
+  }
+
+  if (e.shiftKey && !hit){
+    MARQUEE = {active:true, startWorld:pw, currentWorld:pw, addToSelection:true};
+    canvas.classList.add('marquee');
+    e.preventDefault();
+    return;
+  }
+
+  if (hit && hit.flow){
+    STATE.selectedCells.clear();
+    dragState = {flow:hit.cell, startWorld:pw, origin:{x:hit.cx, y:hit.cy}, moved:false};
+    canvas.classList.add('dragging');
+    e.preventDefault();
+    renderMap();
+    return;
+  }
+
+  if (!hit){
+    if (noteClick('')) disarmLoose();
+    if (STATE.pickedEdge){
+      STATE.pickedEdge = null;
+      STATE.arrowPop = null;
+      detailSig = '';
+    }
+    panState = {x:p.x, y:p.y, tx:VIEW.tx, ty:VIEW.ty, moved:false};
+    ctrlPress = {clearOnClick:true};
+    renderMap();
+    return;
+  }
+
+  const dbl = noteClick(hit.cell);
+  if (dbl && looseCells.size && !looseCells.has(hit.cell)){
+    disarmLoose();
+    STATE.pickedEdge = null;
+    STATE.selectedCells.clear();
+    STATE.selectedCells.add(hit.cell);
+    detailSig = '';
+    renderMap();
+    return;
+  }
+  if (dbl){
+    armLoose(hit.cell);
+    startCellDrag(pw);
+    STATE.pickedEdge = null;
+    detailSig = '';
+    renderMap();
+    return;
+  }
+  if (!STATE.selectedCells.has(hit.cell)){
+    STATE.selectedCells.clear();
+    STATE.selectedCells.add(hit.cell);
+  }
+  STATE.pickedEdge = null;
+  detailSig = '';
+  if (looseCells.has(hit.cell)) startCellDrag(pw);
+  renderMap();
+});
+
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+canvas.addEventListener('mousemove', e => {
+  if (!MAP) return;
+  const p = localPos(e);
+  const pw = screenToWorld(p);
+
+  if (MARQUEE && MARQUEE.active){
+    MARQUEE.currentWorld = pw;
+    renderMap();
+    return;
+  }
+  if (markerDrag){
+    const obj = markerBy(markerDrag.kind, markerDrag.id);
+    if (obj){
+      const dx = pw.x - markerDrag.startWorld.x;
+      const dy = pw.y - markerDrag.startWorld.y;
+      if (Math.abs(dx) + Math.abs(dy) > 1) markerDrag.moved = true;
+      if (markerDrag.part === 'aim'){
+        obj.aimX = markerDrag.aimX + dx;
+        obj.aimY = markerDrag.aimY + dy;
+      } else if (markerDrag.part === 'resize'){
+        obj.w = Math.max(28, markerDrag.w + dx);
+        obj.h = Math.max(28, markerDrag.h + dy);
+      } else {
+        obj.x = markerDrag.x + dx;
+        obj.y = markerDrag.y + dy;
+        if (markerDrag.kind === 'camera'){
+          obj.aimX = markerDrag.aimX + dx;
+          obj.aimY = markerDrag.aimY + dy;
+        }
+      }
+    }
+    renderMap();
+    return;
+  }
+  if (dragState && dragState.flow){
+    const dx = pw.x - dragState.startWorld.x;
+    const dy = pw.y - dragState.startWorld.y;
+    if (Math.abs(dx) + Math.abs(dy) > 1) dragState.moved = true;
+    FLOW_POS[dragState.flow] = {x:dragState.origin.x + dx, y:dragState.origin.y + dy};
+    renderMap();
+    return;
+  }
+  if (dragState && dragState.movable){
+    const dx = pw.x - dragState.startWorld.x;
+    const dy = pw.y - dragState.startWorld.y;
+    if (Math.abs(dx) + Math.abs(dy) > 1){
+      dragState.moved = true;
+      markClickMoved();
+    }
+    dragState.movable.forEach(c => {
+      const s = dragState.starts[c];
+      const prev = CELL_OFFSETS[c] || {};
+      CELL_OFFSETS[c] = {dx:s.dx + dx, dy:s.dy + dy, pinned:!!prev.pinned};
+    });
+    renderMap();
+    return;
+  }
+  if (panState){
+    if (Math.abs(p.x - panState.x) + Math.abs(p.y - panState.y) > 3){
+      panState.moved = true;
+      markClickMoved();
+    }
+    VIEW.tx = panState.tx + (p.x - panState.x);
+    VIEW.ty = panState.ty + (p.y - panState.y);
+    renderMap();
+    return;
+  }
+
+  const hit = hitCellAt(pw);
+  const edgeHover = pickEdge(pw);
+  const mkHover = hitMarker(pw);
+  if (mkHover && !dragState && !panState){
+    const obj = markerBy(mkHover.kind, mkHover.id);
+    if (STATE.hoveredEdgeIdx !== -1 || STATE.hoveredCell){
+      STATE.hoveredEdgeIdx = -1;
+      STATE.hoveredCell = null;
+      renderMap();
+    }
+    const title = mkHover.kind === 'camera' ? 'Камера' : 'Зона';
+    let tipHtml = '<b>' + title + '</b>';
+    if (obj && obj.label) tipHtml += '<br>' + esc(obj.label);
+    tipHtml += '<br>' + (mkHover.part === 'aim' ? 'Тяните — куда смотрит' : (mkHover.part === 'resize' ? 'Тяните угол' : 'Тяните, чтобы сдвинуть'));
+    tip.innerHTML = tipHtml;
+    tip.style.left = (e.clientX + 14) + 'px';
+    tip.style.top = (e.clientY + 14) + 'px';
+    tip.style.opacity = 1;
+    canvas.style.cursor = 'grab';
+    return;
+  }
+  if (edgeHover){
+    const edgeChanged = edgeHover.idx !== STATE.hoveredEdgeIdx || STATE.hoveredCell;
+    STATE.hoveredCell = null;
+    STATE.hoveredEdgeIdx = edgeHover.idx;
+    if (edgeChanged) refreshEdges();
+    tip.style.opacity = 0;
+    canvas.style.cursor = 'pointer';
+    return;
+  }
+  if (STATE.hoveredEdgeIdx !== -1){
+    STATE.hoveredEdgeIdx = -1;
+    refreshEdges();
+  }
+  const newHover = hit ? hit.cell : null;
+  const changed = newHover !== STATE.hoveredCell;
+  STATE.hoveredCell = newHover;
+  if (changed) renderMap();
+
+  if (hit && hit.flow){
+    tip.innerHTML = '<b>' + esc(hit.cell) + '</b><br>Перетащите туда, где должен стоять '
+      + (hit.cell === IN_NODE ? 'приход' : 'расход');
+    tip.style.left = (e.clientX + 14) + 'px';
+    tip.style.top = (e.clientY + 14) + 'px';
+    tip.style.opacity = 1;
+    canvas.style.cursor = 'grab';
+    return;
+  }
+  if (hit){
+    const pinned = CELL_OFFSETS[hit.cell] && CELL_OFFSETS[hit.cell].pinned;
+    const lines = stockLinesFor(hit.cell);
+    const sum = lines.reduce((s, x) => s + (Number(x.qty) || 0), 0);
+    let tipHtml = '<b>' + esc(hit.cell) + '</b>';
+    if (looseCells.has(hit.cell)) tipHtml += '<br>Можно двигать: зажмите и тяните. Дважды по пустому месту или другой ячейке — закрепить';
+    if (lines.length && STATE.stage !== 'move'){
+      tipHtml += '<br>В базе <b>' + fmt(sum) + '</b> шт · ' + lines.length + ' ' + plural(lines.length, 'позиция', 'позиции', 'позиций');
+      lines.slice(0, 3).forEach(x => {
+        tipHtml += '<br>' + fmt(x.qty) + ' · ' + esc(x.name);
+      });
+    } else if (STATE.stage === 'stock'){
+      tipHtml += '<br>В базе пусто';
+    }
+    if (pinned) tipHtml += '<br>Закреплено';
+    tip.innerHTML = tipHtml;
+    tip.style.left = (e.clientX + 14) + 'px';
+    tip.style.top = (e.clientY + 14) + 'px';
+    tip.style.opacity = 1;
+    canvas.style.cursor = looseCells.has(hit.cell) ? 'grab' : 'pointer';
+  } else {
+    tip.style.opacity = 0;
+    canvas.style.cursor = '';
+  }
+});
+
+window.addEventListener('mouseup', () => {
+  if (markerDrag){
+    canvas.classList.remove('dragging');
+    if (markerDrag.moved) autosaveLayout(true);
+    markerDrag = null;
+  }
+  if (MARQUEE && MARQUEE.active){
+    const r = {
+      x1: Math.min(MARQUEE.startWorld.x, MARQUEE.currentWorld.x),
+      y1: Math.min(MARQUEE.startWorld.y, MARQUEE.currentWorld.y),
+      x2: Math.max(MARQUEE.startWorld.x, MARQUEE.currentWorld.x),
+      y2: Math.max(MARQUEE.startWorld.y, MARQUEE.currentWorld.y),
+    };
+    const moved = (r.x2 - r.x1) > 3 || (r.y2 - r.y1) > 3;
+    if (moved){
+      if (!MARQUEE.addToSelection) STATE.selectedCells.clear();
+      (MAP.hit || []).forEach(h => {
+        if (!h.flow && rectsIntersect(r, h)) STATE.selectedCells.add(h.cell);
+      });
+    } else if (ctrlPress && ctrlPress.hit){
+      const cell = ctrlPress.hit.cell;
+      if (STATE.selectedCells.has(cell)) STATE.selectedCells.delete(cell);
+      else STATE.selectedCells.add(cell);
+    } else {
+      STATE.selectedCells.clear();
+    }
+    MARQUEE = null;
+    ctrlPress = null;
+    canvas.classList.remove('marquee');
+    canvas.style.cursor = '';
+    renderMap();
+  }
+  if (dragState){
+    canvas.classList.remove('dragging');
+    if (dragState.moved) autosaveLayout(true);
+    dragState = null;
+  }
+  if (panState){
+    if (panState.moved) autosaveLayout(true);
+    else if (ctrlPress && ctrlPress.clearOnClick && STATE.selectedCells.size){
+      STATE.selectedCells.clear();
+      renderMap();
+    }
+    panState = null;
+    ctrlPress = null;
+  }
+});
+
+const activeTouches = new Map();
+let pinchState = null;
+let lastTouchAt = 0;
+function readTouch(t){
+  const r = canvas.getBoundingClientRect();
+  return {x:t.clientX - r.left, y:t.clientY - r.top};
+}
+canvas.addEventListener('touchstart', e => {
+  if (!MAP) return;
+  e.preventDefault();
+  lastTouchAt = Date.now();
+  for (const t of e.changedTouches) activeTouches.set(t.identifier, readTouch(t));
+  if (!(dragState && dragState.movable && activeTouches.size === 1)) dragState = null;
+  MARQUEE = null;
+  ctrlPress = null;
+  if (activeTouches.size >= 2){
+    const pts = [...activeTouches.values()];
+    const a = pts[0], b = pts[1];
+    const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+    pinchState = {
+      dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      scale: VIEW.scale,
+      world: screenToWorld({x:cx, y:cy}),
+    };
+    panState = null;
+  } else if (activeTouches.size === 1){
+    const p = [...activeTouches.values()][0];
+    const pw = screenToWorld(p);
+    const blocked = !!(pickEdge(pw) || hitMarker(pw));
+    const cellHit = blocked ? null : hitCellAt(pw);
+    const key = cellHit && !cellHit.flow ? cellHit.cell : '';
+    const dbl = !placeTool && !blocked && noteClick(blocked ? '\0' : key);
+    pinchState = null;
+    if (dbl && key && (!looseCells.size || looseCells.has(key))){
+      armLoose(key);
+      startCellDrag(pw);
+      panState = null;
+      renderMap();
+    } else if (key && looseCells.has(key) && !placeTool){
+      startCellDrag(pw);
+      panState = null;
+    } else {
+      if (dbl) disarmLoose();
+      panState = {x:p.x, y:p.y, tx:VIEW.tx, ty:VIEW.ty, moved:false, touch:true};
+      renderMap();
+    }
+  }
+}, {passive:false});
+canvas.addEventListener('touchmove', e => {
+  if (!activeTouches.size) return;
+  e.preventDefault();
+  lastTouchAt = Date.now();
+  for (const t of e.changedTouches){
+    if (activeTouches.has(t.identifier)) activeTouches.set(t.identifier, readTouch(t));
+  }
+  const pts = [...activeTouches.values()];
+  if (pts.length >= 2){
+    const a = pts[0], b = pts[1];
+    const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+    const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+    if (!pinchState){
+      pinchState = {dist, scale:VIEW.scale, world:screenToWorld({x:cx, y:cy})};
+    }
+    const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, pinchState.scale * dist / pinchState.dist));
+    VIEW.scale = next;
+    VIEW.tx = cx - pinchState.world.x * next;
+    VIEW.ty = cy - pinchState.world.y * next;
+    panState = null;
+    if (dragState && dragState.movable){
+      dragState = null;
+      canvas.classList.remove('dragging');
+    }
+    renderMap();
+    return;
+  }
+  if (dragState && dragState.movable && pts.length === 1){
+    const p = pts[0];
+    const pw = screenToWorld(p);
+    const dx = pw.x - dragState.startWorld.x;
+    const dy = pw.y - dragState.startWorld.y;
+    if (Math.abs(dx) + Math.abs(dy) > 1){
+      dragState.moved = true;
+      markClickMoved();
+    }
+    dragState.movable.forEach(c => {
+      const s = dragState.starts[c];
+      const prev = CELL_OFFSETS[c] || {};
+      CELL_OFFSETS[c] = {dx:s.dx + dx, dy:s.dy + dy, pinned:!!prev.pinned};
+    });
+    renderMap();
+    return;
+  }
+  if (panState && panState.touch && pts.length === 1){
+    const p = pts[0];
+    if (Math.abs(p.x - panState.x) + Math.abs(p.y - panState.y) > 8){
+      panState.moved = true;
+      markClickMoved();
+    }
+    VIEW.tx = panState.tx + (p.x - panState.x);
+    VIEW.ty = panState.ty + (p.y - panState.y);
+    renderMap();
+  }
+}, {passive:false});
+function endTouch(e){
+  for (const t of e.changedTouches) activeTouches.delete(t.identifier);
+  if (activeTouches.size >= 2) return;
+  if (activeTouches.size === 1){
+    const p = [...activeTouches.values()][0];
+    pinchState = null;
+    panState = {x:p.x, y:p.y, tx:VIEW.tx, ty:VIEW.ty, moved:true, touch:true};
+    return;
+  }
+  if (dragState && dragState.movable){
+    const moved = dragState.moved;
+    canvas.classList.remove('dragging');
+    dragState = null;
+    if (moved){
+      markClickMoved();
+      autosaveLayout(true);
+      panState = null;
+      pinchState = null;
+      return;
+    }
+  }
+  if (panState && panState.touch && !panState.moved && !pinchState){
+    const pw = screenToWorld({x:panState.x, y:panState.y});
+    const edgeHit = pickEdge(pw);
+    if (edgeHit){
+      const r = canvas.getBoundingClientRect();
+      STATE.pickedEdge = edgeHit.e;
+      STATE.arrowPop = {x: r.left + panState.x, y: r.top + panState.y};
+      STATE.hoveredEdgeIdx = edgeHit.idx;
+      STATE.selectedCells.clear();
+      STATE.hoveredCell = null;
+      detailSig = '';
+      renderMap();
+    } else {
+      const hit = hitCellAt(pw);
+      STATE.pickedEdge = null;
+      STATE.selectedCells.clear();
+      if (hit && !hit.flow) STATE.selectedCells.add(hit.cell);
+      renderMap();
+    }
+  } else if ((panState && panState.moved) || pinchState){
+    autosaveLayout(false);
+    renderMap();
+  }
+  panState = null;
+  pinchState = null;
+}
+canvas.addEventListener('touchend', e => { e.preventDefault(); endTouch(e); }, {passive:false});
+canvas.addEventListener('touchcancel', e => { endTouch(e); }, {passive:false});
+canvas.addEventListener('gesturestart', e => e.preventDefault());
+canvas.addEventListener('dblclick', e => {
+  if (!MAP) return;
+  const mk = hitMarker(screenToWorld(localPos(e)));
+  if (!mk) return;
+  const obj = markerBy(mk.kind, mk.id);
+  if (!obj) return;
+  e.preventDefault();
+  const next = prompt(mk.kind === 'camera' ? 'Подпись камеры' : 'Подпись зоны', obj.label || '');
+  if (next == null) return;
+  obj.label = String(next).trim();
+  STATE.markerSel = {kind:mk.kind, id:mk.id};
+  autosaveLayout(true);
+  renderMap();
+});
+canvas.addEventListener('gesturechange', e => e.preventDefault());
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const p = localPos(e);
+  const pw = screenToWorld(p);
+  const factor = e.deltaY < 0 ? 1.12 : 0.9;
+  const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, VIEW.scale * factor));
+  VIEW.tx = p.x - pw.x * next;
+  VIEW.ty = p.y - pw.y * next;
+  VIEW.scale = next;
+  renderMap();
+  autosaveLayout(false);
+}, {passive:false});
+
+function isTypingTarget(el){
+  return !!(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+}
+window.addEventListener('keydown', e => {
+  const typing = isTypingTarget(e.target);
+  if (e.key === 'Control' || e.key === 'Meta'){
+    if (!e.repeat){
+      ctrlTap.down = !typing;
+      ctrlTap.used = false;
+    }
+    if (!typing) canvas.classList.add('marquee');
+    return;
+  }
+  if (e.ctrlKey || e.metaKey) ctrlTap.used = true;
+  if (e.key === '/' && !typing){
+    e.preventDefault();
+    const box = $('#search');
+    box.focus();
+    box.select();
+    return;
+  }
+  if (typing) return;
+  if (e.key === 'Escape'){
+    if (!$('#dialog').hidden){ closeDialog(); return; }
+    if (placeTool){ placeTool = null; syncToolUI(); return; }
+    if (STATE.markerSel){ STATE.markerSel = null; renderMap(); return; }
+    if (STATE.selectedCells.size){
+      STATE.selectedCells.clear();
+      renderMap();
+    }
+  } else if (e.key === 'Delete' && STATE.markerSel && !STATE.selectedCells.size){
+    e.preventDefault();
+    deleteMarker(STATE.markerSel);
+  } else if (e.key === 'Delete' && STATE.selectedCells.size){
+    e.preventDefault();
+    deleteSelected();
+  }
+});
+window.addEventListener('keyup', e => {
+  if (e.key !== 'Control' && e.key !== 'Meta') return;
+  const typing = isTypingTarget(e.target);
+  if (!typing && ctrlTap.down && !ctrlTap.used && STATE.selectedCells.size){
+    STATE.selectedCells.clear();
+    renderMap();
+  }
+  ctrlTap.down = false;
+  ctrlTap.used = false;
+  if (!(MARQUEE && MARQUEE.active)) canvas.classList.remove('marquee');
+});
+window.addEventListener('blur', () => {
+  ctrlTap.down = false;
+  ctrlTap.used = false;
+});
+
+function cellTaken(name, except){
+  const k = cellKey(name);
+  return getAllCells().some(c => c !== except && cellKey(c) === k);
+}
+function materializeCells(){
+  if (STATE.palletCount > 0){
+    STATE.cellList = getAllCells();
+    STATE.palletCount = 0;
+  }
+}
+function focusCell(cell){
+  const W = window.innerWidth, H = window.innerHeight;
+  const b = computeLayout().base[cell];
+  if (!b) return;
+  const o = CELL_OFFSETS[cell] || {dx:0, dy:0};
+  const scale = Math.min(MAX_ZOOM, Math.max(VIEW.scale, 0.9));
+  VIEW.scale = scale;
+  let cx = W / 2, cy = H / 2;
+  const pick = $('#pick');
+  if (pick && !pick.hidden){
+    const r = pick.getBoundingClientRect();
+    if (r.height > 40 && r.top > H * 0.45) cy = Math.max(110, (r.top + 70) / 2);
+    else if (r.width > 40 && r.left > W * 0.4) cx = Math.max(80, r.left / 2);
+  }
+  VIEW.tx = cx - (b.x + o.dx + b.w / 2) * scale;
+  VIEW.ty = cy - (b.y + o.dy + b.h / 2) * scale;
+}
+function clearRemoved(name){
+  const n = name.toLowerCase();
+  [...STATE.removed].forEach(r => { if (String(r).toLowerCase() === n) STATE.removed.delete(r); });
+}
+function addCell(name){
+  name = String(name || '').trim();
+  if (!name){ toast('Введите адрес'); return false; }
+  if (cellTaken(name)){ toast('Такая ячейка уже есть'); return false; }
+  materializeCells();
+  clearRemoved(name);
+  STATE.cellList.push(name);
+  touchData();
+  STATE.selectedCells = new Set([name]);
+  focusCell(name);
+  autosaveLayout(true);
+  renderMap();
+  toast('Добавлена ' + name);
+  return true;
+}
+function renameSelected(name){
+  name = String(name || '').trim();
+  const old = [...STATE.selectedCells][0];
+  if (!old){ toast('Сначала выделите ячейку'); return false; }
+  if (!name){ toast('Введите адрес'); return false; }
+  if (name === old) return true;
+  if (cellTaken(name, old)){ toast('Такая ячейка уже есть'); return false; }
+  materializeCells();
+  const i = STATE.cellList.indexOf(old);
+  if (i >= 0) STATE.cellList[i] = name;
+  else STATE.cellList.push(name);
+  clearRemoved(name);
+  if (CELL_OFFSETS[old]){
+    CELL_OFFSETS[name] = CELL_OFFSETS[old];
+    delete CELL_OFFSETS[old];
+  }
+  let changed = 0;
+  STATE.items.forEach(it => { if (it.cell === old){ it.cell = name; changed++; } });
+  const oldKey = cellKey(old);
+  STATE.stock.forEach(it => { if (cellKey(it.cell) === oldKey){ it.cell = name; changed++; } });
+  stockCache = null;
+  searchCache = null;
+  STATE.flow = buildFlow(STATE.items);
+  STATE._rev++;
+  touchData();
+  invalidateView();
+  STATE.selectedCells = new Set([name]);
+  autosaveLayout(true);
+  if (changed){ autosaveData(); autosaveStock(); }
+  renderMap();
+  toast('Адрес: ' + name);
+  return true;
+}
+function deleteSelected(){
+  const list = [...STATE.selectedCells];
+  if (!list.length){ toast('Сначала выделите ячейки'); return; }
+  if (list.length > 20 && !confirm('Удалить ' + list.length + ' ячеек?')) return;
+  materializeCells();
+  const drop = new Set(list);
+  STATE.cellList = STATE.cellList.filter(c => !drop.has(c));
+  touchData();
+  list.forEach(c => {
+    STATE.removed.add(c);
+    delete CELL_OFFSETS[c];
+  });
+  STATE.selectedCells.clear();
+  autosaveLayout(true);
+  renderMap();
+  toast('Удалено: ' + list.length);
+}
+function togglePin(){
+  const cells = [...STATE.selectedCells];
+  if (!cells.length){ toast('Сначала выделите ячейки'); return; }
+  const allPinned = cells.every(c => CELL_OFFSETS[c] && CELL_OFFSETS[c].pinned);
+  cells.forEach(c => {
+    const off = CELL_OFFSETS[c] || {dx:0, dy:0, pinned:false};
+    off.pinned = !allPinned;
+    CELL_OFFSETS[c] = off;
+  });
+  autosaveLayout(true);
+  renderMap();
+  toast(allPinned ? 'Закрепление снято' : 'Закреплено');
+}
+
+let dialogMode = 'add';
+function openDialog(mode){
+  dialogMode = mode;
+  const input = $('#cellAddr');
+  if (mode === 'rename'){
+    if (STATE.selectedCells.size !== 1){
+      toast(STATE.selectedCells.size ? 'Выделите одну ячейку' : 'Сначала выделите ячейку');
+      return;
+    }
+    $('#dialogLabel').textContent = 'Новый адрес';
+    input.value = [...STATE.selectedCells][0];
+  } else {
+    $('#dialogLabel').textContent = 'Адрес ячейки';
+    input.value = '';
+  }
+  $('#dialog').hidden = false;
+  input.focus();
+  input.select();
+}
+function closeDialog(){ $('#dialog').hidden = true; }
+
+function zoomBy(factor){
+  const W = window.innerWidth, H = window.innerHeight;
+  const cx = W / 2, cy = H / 2;
+  const pw = screenToWorld({x:cx, y:cy});
+  const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, VIEW.scale * factor));
+  VIEW.tx = cx - pw.x * next;
+  VIEW.ty = cy - pw.y * next;
+  VIEW.scale = next;
+  renderMap();
+  autosaveLayout(false);
+}
+function fitView(){
+  const W = window.innerWidth, H = window.innerHeight;
+  const base = computeLayout(W, H).base;
+  const cells = Object.keys(base);
+  if (!cells.length){
+    VIEW.scale = 1; VIEW.tx = 0; VIEW.ty = 0;
+    renderMap();
+    autosaveLayout(true);
+    return;
+  }
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  cells.forEach(c => {
+    const b = base[c];
+    const o = CELL_OFFSETS[c] || {dx:0, dy:0};
+    const x = b.x + o.dx, y = b.y + o.dy;
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + b.w);
+    maxY = Math.max(maxY, y + b.h);
+  });
+  const sp = sidePad();
+  const padLeft = sp.left, padRight = sp.right, padTop = sp.top, padBottom = sp.bottom;
+  const bw = Math.max(1, maxX - minX);
+  const bh = Math.max(1, maxY - minY);
+  const scale = Math.min(2.2, Math.max(MIN_ZOOM, Math.min((W - padLeft - padRight) / bw, (H - padTop - padBottom) / bh)));
+  VIEW.scale = scale;
+  VIEW.tx = padLeft + ((W - padLeft - padRight) - bw * scale) / 2 - minX * scale;
+  VIEW.ty = padTop + ((H - padTop - padBottom) - bh * scale) / 2 - minY * scale;
+  renderMap();
+  autosaveLayout(true);
+}
+function fitCells(names){
+  const W = window.innerWidth, H = window.innerHeight;
+  const base = computeLayout().base;
+  const cells = names.filter(c => base[c]);
+  if (!cells.length) return;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  cells.forEach(c => {
+    const b = base[c];
+    const o = CELL_OFFSETS[c] || {dx:0, dy:0};
+    const x = b.x + o.dx, y = b.y + o.dy;
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + b.w);
+    maxY = Math.max(maxY, y + b.h);
+  });
+  let padX = 48;
+  const padTop = 88;
+  let padBottom = 36;
+  const pick = $('#pick');
+  if (pick && !pick.hidden){
+    const r = pick.getBoundingClientRect();
+    if (r.height > 40 && r.top > window.innerHeight * 0.45) padBottom = Math.max(36, window.innerHeight - r.top + 16);
+    else if (r.left > window.innerWidth * 0.4) padX = Math.max(48, window.innerWidth - r.left + 16);
+  }
+  const bw = Math.max(1, maxX - minX);
+  const bh = Math.max(1, maxY - minY);
+  const scale = Math.min(2.2, Math.max(MIN_ZOOM, Math.min((W - padX * 2) / bw, (H - padTop - padBottom) / bh)));
+  VIEW.scale = scale;
+  VIEW.tx = (W - bw * scale) / 2 - minX * scale;
+  VIEW.ty = padTop + ((H - padTop - padBottom) - bh * scale) / 2 - minY * scale;
+  renderMap();
+  autosaveLayout(false);
+}
+let lastFitKey = '';
+function fitMatches(force){
+  const model = searchModel();
+  if (!model || !model.products.length){ lastFitKey = ''; return; }
+  const idx = cellKeyIndex();
+  const names = [];
+  const list = model.products.length === 1 ? model.products[0].lines : model.products.flatMap(p => p.lines);
+  list.forEach(l => {
+    const mapped = idx.get(l.key);
+    if (mapped && names.indexOf(mapped) < 0) names.push(mapped);
+  });
+  if (!names.length) return;
+  const key = names.join('|');
+  if (!force && key === lastFitKey) return;
+  lastFitKey = key;
+  fitCells(names);
+}
+function focusMapped(cell){
+  const mapped = cellKeyIndex().get(cellKey(cell));
+  if (!mapped) return false;
+  STATE.selectedCells = new Set([mapped]);
+  focusCell(mapped);
+  pickSig = '';
+  detailSig = '';
+  renderMap();
+  autosaveLayout(false);
+  return true;
+}
+function setStage(stage){
+  STATE.stage = stage === 'move' ? 'move' : (stage === 'audit' ? 'audit' : 'stock');
+  STATE.pickedEdge = null;
+  STATE.arrowPop = null;
+  detailSig = '';
+  sideSig = '';
+  placeTool = null;
+  STATE.sideOpen = STATE.stage !== 'move';
+  if (STATE.sideTab === 'moves') STATE.sideTab = 'report';
+  syncStageUI();
+  renderMap();
+  autosaveLayout(true);
+}
+
+function syncPeriodUI(){
+  $('#periodDate').hidden = STATE.period !== 'day';
+}
+function syncStageUI(){
+  if (STATE.stage !== 'move' && STATE.stage !== 'audit') STATE.stage = 'stock';
+  $('#modeStock').classList.toggle('on', STATE.stage === 'stock');
+  $('#modeMove').classList.toggle('on', STATE.stage === 'move');
+  const auditBtn = $('#modeAudit');
+  if (auditBtn) auditBtn.classList.toggle('on', STATE.stage === 'audit');
+  $('#period').hidden = STATE.stage !== 'move';
+  if (STATE.stage === 'move') syncPeriodUI();
+  else $('#periodDate').hidden = true;
+  syncToolUI();
+}
+
+const LS_LAYOUT = 'warehouse_layout_v1';
+const LS_DATA = 'warehouse_movements_v1';
+const LS_STOCK = 'warehouse_stock_v1';
+const LS_FILE_STAMP = 'warehouse_layout_file_ts';
+const PERIODS = ['all', 'today', 'yesterday', '7', '30', 'day'];
+
+function buildLayoutJSON(){
+  return {
+    kind:'layout',
+    version: layoutGeom === 'legacy' ? 1 : 2,
+    geom: layoutGeom,
+    timestamp:new Date().toISOString(),
+    palletCount:STATE.palletCount,
+    cellList:STATE.cellList,
+    removed:[...STATE.removed],
+    view:{scale:VIEW.scale, tx:VIEW.tx, ty:VIEW.ty},
+    offsets:CELL_OFFSETS,
+    flowPos:FLOW_POS,
+    period:STATE.period,
+    periodDate:periodDateValue(),
+    stage:STATE.stage,
+    cameras:STATE.cameras,
+    zones:STATE.zones,
+    sideOpen: STATE.sideOpen !== false,
+    camStock: STATE.camStock !== false,
+    camMove: !!STATE.camMove,
+    camAudit: STATE.camAudit !== false,
+  };
+}
+function buildDataJSON(){
+  return {kind:'movements', version:1, timestamp:new Date().toISOString(), items:STATE.items, flow:STATE.flow};
+}
+function buildSnapshot(){
+  const obj = buildLayoutJSON();
+  obj.kind = 'warehouse';
+  obj.items = STATE.items;
+  obj.flow = STATE.flow;
+  obj.stock = STATE.stock;
+  return obj;
+}
+function autosaveLayout(immediate){
+  const run = () => { try { localStorage.setItem(LS_LAYOUT, JSON.stringify(buildLayoutJSON())); } catch (_) {} };
+  clearTimeout(layoutTimer);
+  if (immediate) run();
+  else layoutTimer = setTimeout(run, 250);
+}
+function autosaveData(){
+  try { localStorage.setItem(LS_DATA, JSON.stringify(buildDataJSON())); } catch (_) {}
+}
+function autosaveStock(){
+  try {
+    localStorage.setItem(LS_STOCK, JSON.stringify({kind:'stock', version:1, timestamp:new Date().toISOString(), items:STATE.stock}));
+  } catch (_) {}
+}
+function downloadJSON(obj, filename){
+  const blob = new Blob([JSON.stringify(obj, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 2500);
+}
+function applyLayout(obj){
+  if (Array.isArray(obj.cellList)) STATE.cellList = obj.cellList.slice();
+  if (typeof obj.palletCount === 'number') STATE.palletCount = obj.palletCount;
+  STATE.removed = new Set(Array.isArray(obj.removed) ? obj.removed : []);
+  if (obj.view){
+    VIEW.scale = +obj.view.scale || 1;
+    VIEW.tx = +obj.view.tx || 0;
+    VIEW.ty = +obj.view.ty || 0;
+  }
+  Object.keys(CELL_OFFSETS).forEach(k => delete CELL_OFFSETS[k]);
+  if (obj.offsets){
+    Object.entries(obj.offsets).forEach(([c, o]) => {
+      CELL_OFFSETS[c] = {dx:+o.dx || 0, dy:+o.dy || 0, pinned:!!o.pinned};
+    });
+  }
+  Object.keys(FLOW_POS).forEach(k => delete FLOW_POS[k]);
+  if (obj.flowPos){
+    Object.entries(obj.flowPos).forEach(([k, p]) => {
+      if (p && isFinite(+p.x) && isFinite(+p.y)) FLOW_POS[k] = {x:+p.x, y:+p.y};
+    });
+  }
+  if (PERIODS.indexOf(obj.period) >= 0){
+    STATE.period = obj.period;
+    $('#period').value = obj.period;
+  }
+  if (obj.periodDate) $('#periodDate').value = obj.periodDate;
+  if (obj.stage === 'stock' || obj.stage === 'move' || obj.stage === 'audit') STATE.stage = obj.stage;
+  if (typeof obj.sideOpen === 'boolean') STATE.sideOpen = obj.sideOpen;
+  if (STATE.stage === 'move') STATE.sideOpen = false;
+  if (typeof obj.camStock === 'boolean') STATE.camStock = obj.camStock;
+  if (typeof obj.camMove === 'boolean') STATE.camMove = obj.camMove;
+  if (typeof obj.camAudit === 'boolean') STATE.camAudit = obj.camAudit;
+  if (Array.isArray(obj.cameras)) STATE.cameras = normalizeCameras(obj.cameras);
+  if (Array.isArray(obj.zones)) STATE.zones = normalizeZones(obj.zones);
+  const legacy = !(obj.geom === 'fixed' || (obj.version >= 2 && obj.geom !== 'legacy'));
+  layoutGeom = legacy ? 'legacy' : 'fixed';
+  if (legacy) expandLegacyToFixed();
+  syncStageUI();
+}
+function looksLikeStock(obj){
+  if (!obj || obj.kind === 'movements' || obj.kind === 'warehouse' || obj.kind === 'layout') return false;
+  if (obj.kind === 'stock') return true;
+  const it = Array.isArray(obj.items) && obj.items[0];
+  return !!(it && (it.barcode || it.article) && !it.reg);
+}
+function loadJSON(text){
+  let obj;
+  try { obj = JSON.parse(text); }
+  catch (_){ toast('Неверный файл'); return; }
+  if (obj && obj.kind === 'cameras' && Array.isArray(obj.cameras)){
+    STATE.cameras = normalizeCameras(obj.cameras);
+    autosaveLayout(true);
+    renderMap();
+    toast('Камеры: ' + STATE.cameras.length);
+    return;
+  }
+  if (obj && obj.kind === 'zones' && Array.isArray(obj.zones)){
+    STATE.zones = normalizeZones(obj.zones);
+    autosaveLayout(true);
+    renderMap();
+    toast('Зоны: ' + STATE.zones.length);
+    return;
+  }
+  if (obj && obj.kind === 'audit'){
+    toast('Это отчёт проверки. Карта берёт подозрения из остатков и движений.');
+    return;
+  }
+  if (looksLikeStock(obj)){
+    STATE.stage = 'stock';
+    syncStageUI();
+    setStock(obj.items, true, 'JSON');
+    return;
+  }
+  const hasItems = Array.isArray(obj.items);
+  const hasStock = Array.isArray(obj.stock);
+  const hasLayout = obj.kind === 'layout' || obj.kind === 'warehouse' || obj.offsets || obj.view || Array.isArray(obj.cellList);
+  if (!hasLayout && !hasItems && !hasStock){ toast('Неизвестный формат'); return; }
+  if (hasLayout){
+    applyLayout(obj);
+    if (obj.timestamp) localStorage.setItem(LS_FILE_STAMP, obj.timestamp);
+  }
+  if (hasItems){
+    STATE.items = obj.items;
+    STATE.flow = Array.isArray(obj.flow) && obj.flow.length ? obj.flow : buildFlow(STATE.items);
+    autosaveData();
+  }
+  if (hasStock){
+    STATE.stock = mergeStock(obj.stock);
+    stockCache = null;
+    searchCache = null;
+    autosaveStock();
+  }
+  STATE.selectedCells.clear();
+  STATE._rev++;
+  touchData();
+  invalidateView();
+  detailSig = '';
+  pickSig = '';
+  renderMap();
+  autosaveLayout(true);
+  toast('Загружено');
+}
+function restore(){
+  try {
+    const layout = localStorage.getItem(LS_LAYOUT);
+    if (layout) applyLayout(JSON.parse(layout));
+    const data = localStorage.getItem(LS_DATA);
+    if (data){
+      const obj = JSON.parse(data);
+      if (Array.isArray(obj.items)){
+        STATE.items = obj.items;
+        STATE.flow = Array.isArray(obj.flow) && obj.flow.length ? obj.flow : buildFlow(STATE.items);
+      }
+    }
+    const stock = localStorage.getItem(LS_STOCK);
+    if (stock){
+      const obj = JSON.parse(stock);
+      if (Array.isArray(obj.items) && obj.items.length) STATE.stock = obj.items;
+    }
+  } catch (_) {}
+}
+
+function bindUI(){
+  $('#period').addEventListener('change', () => {
+    STATE.period = $('#period').value;
+    syncPeriodUI();
+    invalidateView();
+    renderMap();
+    autosaveLayout(true);
+  });
+  $('#periodDate').addEventListener('change', () => {
+    invalidateView();
+    renderMap();
+    autosaveLayout(true);
+  });
+  $('#addCell').addEventListener('click', () => openDialog('add'));
+  $('#renameCell').addEventListener('click', () => openDialog('rename'));
+  $('#deleteCell').addEventListener('click', deleteSelected);
+  $('#pinCell').addEventListener('click', togglePin);
+  const printMinus = $('#printMinus');
+  if (printMinus) printMinus.addEventListener('click', printMinusSheet);
+  $('#saveAll').addEventListener('click', () => {
+    downloadJSON(buildLayoutJSON(), 'layout.json');
+    downloadJSON(buildStockJSON(), 'stock.json');
+    downloadJSON(buildDataJSON(), 'movements.json');
+    downloadJSON(buildCamerasJSON(), 'cameras.json');
+    downloadJSON(buildZonesJSON(), 'zones.json');
+    downloadJSON(buildAuditJSON(), 'audit.json');
+    toast('Скачаны layout, stock, movements, cameras, zones, audit');
+  });
+  $('#loadBtn').addEventListener('click', () => $('#loadFile').click());
+  $('#loadFile').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (f) readFile(f);
+  });
+  $('#modeStock').addEventListener('click', () => setStage('stock'));
+  $('#modeMove').addEventListener('click', () => setStage('move'));
+  const modeAudit = $('#modeAudit');
+  if (modeAudit) modeAudit.addEventListener('click', () => setStage('audit'));
+  const addCamera = $('#addCamera');
+  if (addCamera) addCamera.addEventListener('click', () => {
+    if (!camerasVisible()){
+      if (STATE.stage === 'move') STATE.camMove = true;
+      else if (STATE.stage === 'audit') STATE.camAudit = true;
+      else STATE.camStock = true;
+    }
+    placeTool = placeTool === 'camera' ? null : 'camera';
+    syncToolUI();
+    renderMap();
+    toast(placeTool ? 'Клик по карте ставит камеру' : 'Отмена');
+  });
+  const addZone = $('#addZone');
+  if (addZone) addZone.addEventListener('click', () => {
+    placeTool = placeTool === 'zone' ? null : 'zone';
+    syncToolUI();
+    toast(placeTool ? 'Клик по карте ставит красную зону' : 'Отмена');
+  });
+  const camLayer = $('#camLayer');
+  if (camLayer) camLayer.addEventListener('click', toggleCameras);
+  const sideClose = $('#sideClose');
+  if (sideClose) sideClose.addEventListener('click', () => { setSideOpen(false); autosaveLayout(true); });
+  const sideOpenBtn = $('#sideOpen');
+  if (sideOpenBtn) sideOpenBtn.addEventListener('click', () => { setSideOpen(true); autosaveLayout(true); });
+  const side = $('#side');
+  if (side) side.addEventListener('click', e => {
+    if (e.target.closest('[data-print="minus"]')){ printMinusSheet(); return; }
+    const fact = e.target.closest('[data-fact]');
+    if (fact){
+      const kind = fact.getAttribute('data-fact');
+      if (kind === 'audit'){ STATE.sideTab = 'audit'; setStage('audit'); return; }
+      if (kind === 'foreign'){ STATE.sideTab = 'audit'; sideSig = ''; updateSide(); return; }
+      STATE.sideTab = 'report';
+      setStage('stock');
+      return;
+    }
+    const tab = e.target.closest('[data-tab]');
+    if (tab){
+      STATE.sideTab = tab.getAttribute('data-tab');
+      sideSig = '';
+      updateSide();
+      return;
+    }
+    const cellEl = e.target.closest('[data-cell]');
+    if (!cellEl) return;
+    const cell = cellEl.getAttribute('data-cell');
+    if (!focusMapped(cell)) toast(cell + ' — нет на этой карте, другой склад');
+  });
+  $('#search').addEventListener('input', () => {
+    STATE.query = $('#search').value.trim();
+    searchCache = null;
+    pickSig = '';
+    renderMap();
+    fitMatches(false);
+  });
+  $('#search').addEventListener('keydown', e => {
+    if (e.key === 'Enter'){ e.preventDefault(); fitMatches(true); }
+    if (e.key === 'Escape'){
+      e.preventDefault();
+      e.stopPropagation();
+      if ($('#search').value){
+        $('#search').value = '';
+        STATE.query = '';
+        searchCache = null;
+        lastFitKey = '';
+        pickSig = '';
+        renderMap();
+      } else $('#search').blur();
+    }
+  });
+  $('#pick').addEventListener('click', e => {
+    const addBtn = e.target.closest('[data-add]');
+    if (addBtn){
+      e.preventDefault();
+      addCell(addBtn.getAttribute('data-add'));
+      return;
+    }
+    const row = e.target.closest('.pick-row');
+    if (row){
+      if (row.getAttribute('data-on') === '1') focusMapped(row.getAttribute('data-cell'));
+      return;
+    }
+    const head = e.target.closest('[data-barcode]');
+    if (!head) return;
+    const next = head.getAttribute('data-barcode') || head.getAttribute('data-article') || '';
+    if (next.length < 2) return;
+    $('#search').value = next;
+    STATE.query = next.trim();
+    searchCache = null;
+    pickSig = '';
+    renderMap();
+    fitMatches(true);
+  });
+  $('#zoomIn').addEventListener('click', () => zoomBy(1.2));
+  $('#zoomOut').addEventListener('click', () => zoomBy(1 / 1.2));
+  $('#fitBtn').addEventListener('click', fitView);
+  $('#dialog').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = $('#cellAddr').value;
+    const ok = dialogMode === 'rename' ? renameSelected(name) : addCell(name);
+    if (ok) closeDialog();
+  });
+  $('#dialogCancel').addEventListener('click', closeDialog);
+  window.addEventListener('resize', () => renderMap());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') autosaveLayout(true);
+  });
+}
+
+function toast(msg){
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'toast show';
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { t.className = 'toast'; }, 2600);
+}
+function distToQuad(p, a, c, b){
+  let best = Infinity;
+  for (let i = 0; i <= 24; i++){
+    const t = i / 24;
+    const x = (1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * c.x + t * t * b.x;
+    const y = (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * c.y + t * t * b.y;
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d < best) best = d;
+  }
+  return best;
+}
+function distToCubic(p, p0, p1, p2, p3){
+  let best = Infinity;
+  for (let i = 0; i <= 32; i++){
+    const t = i / 32, u = 1 - t;
+    const x = u*u*u*p0.x + 3*u*u*t*p1.x + 3*u*t*t*p2.x + t*t*t*p3.x;
+    const y = u*u*u*p0.y + 3*u*u*t*p1.y + 3*u*t*t*p2.y + t*t*t*p3.y;
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d < best) best = d;
+  }
+  return best;
+}
+function roundedRect(ctx, x, y, w, h, r){
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function mixColor(a, b, t){
+  const ca = hexToRgb(a), cb = hexToRgb(b);
+  return 'rgb(' + Math.round(ca.r + (cb.r - ca.r) * t) + ',' + Math.round(ca.g + (cb.g - ca.g) * t) + ',' + Math.round(ca.b + (cb.b - ca.b) * t) + ')';
+}
+function hexToRgb(h){
+  let s = h.replace('#', '');
+  if (s.length === 3) s = s.split('').map(ch => ch + ch).join('');
+  return {r:parseInt(s.slice(0, 2), 16), g:parseInt(s.slice(2, 4), 16), b:parseInt(s.slice(4, 6), 16)};
+}
+function luminance(color){
+  let r, g, b;
+  if (color.charAt(0) === '#'){
+    const c = hexToRgb(color);
+    r = c.r; g = c.g; b = c.b;
+  } else {
+    const m = color.match(/\d+/g);
+    if (!m) return 255;
+    r = +m[0]; g = +m[1]; b = +m[2];
+  }
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}
+function fmt(n){ return Number(n || 0).toLocaleString('ru-RU'); }
+function esc(s){
+  return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
+function readSavedLayout(){
+  try {
+    const raw = localStorage.getItem(LS_LAYOUT);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) { return null; }
+}
+function layoutNeedsFile(saved, file){
+  if (!file) return false;
+  const fileTs = file.timestamp || '';
+  const stamp = localStorage.getItem(LS_FILE_STAMP);
+  if (stamp && stamp === fileTs) return false;
+  if (stamp && fileTs && stamp !== fileTs) return true;
+  if (!saved) return true;
+  if (!stamp && (saved.geom === 'legacy' || saved.version === 1)){
+    return Date.parse(fileTs || 0) > Date.parse(saved.timestamp || 0);
+  }
+  if (!stamp) return true;
+  return false;
+}
+function adoptDiskLayout(obj){
+  if (!layoutNeedsFile(readSavedLayout(), obj)) return false;
+  applyLayout(obj);
+  localStorage.setItem(LS_FILE_STAMP, obj.timestamp || '1');
+  STATE.selectedCells.clear();
+  STATE._rev++;
+  invalidateView();
+  autosaveLayout(true);
+  toast('Раскладка из layout.json');
+  return true;
+}
+async function fetchDiskLayout(){
+  try {
+    const res = await fetch('layout.json', {cache:'no-store'});
+    if (!res.ok) return;
+    const obj = await res.json();
+    if (adoptDiskLayout(obj)) renderMap();
+  } catch (_) {}
+}
+
+async function boot(){
+  await initPixi();
+  bindUI();
+  restore();
+  if (!STATE.stock.length && window.WAREHOUSE_STOCK && Array.isArray(window.WAREHOUSE_STOCK.items)){
+    STATE.stock = mergeStock(window.WAREHOUSE_STOCK.items);
+    autosaveStock();
+  }
+  if (!STATE.items.length && window.WAREHOUSE_MOVEMENTS && Array.isArray(window.WAREHOUSE_MOVEMENTS.items)){
+    STATE.items = window.WAREHOUSE_MOVEMENTS.items;
+    STATE.flow = buildFlow(STATE.items);
+    autosaveData();
+  }
+  syncStageUI();
+  adoptDiskLayout(window.WAREHOUSE_FILE_LAYOUT);
+  if (geomExpanded) autosaveLayout(true);
+  if (!periodDateValue()) $('#periodDate').value = todayISO();
+  syncStageUI();
+  touchData();
+  renderMap();
+  fetchDiskLayout();
+  fetchKind('stock.json', 'stock', obj => {
+    if (!Array.isArray(obj.items)) return;
+    setStock(obj.items, false, 'stock.json');
+  });
+  fetchKind('movements.json', 'movements', obj => {
+    if (!Array.isArray(obj.items)) return;
+    STATE.items = obj.items;
+    STATE.flow = Array.isArray(obj.flow) && obj.flow.length ? obj.flow : buildFlow(STATE.items);
+    touchData();
+    invalidateView();
+    autosaveData();
+    renderMap();
+  });
+  if (!STATE.cameras.length){
+    fetchKind('cameras.json', 'cameras', obj => {
+      STATE.cameras = normalizeCameras(obj.cameras || []);
+      renderMap();
+    });
+  }
+  if (!STATE.zones.length){
+    fetchKind('zones.json', 'zones', obj => {
+      STATE.zones = normalizeZones(obj.zones || []);
+      renderMap();
+    });
+  }
+}
+boot();
+</script>
+</body>
+</html>
