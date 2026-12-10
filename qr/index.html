@@ -1424,7 +1424,7 @@
   $('saveAllBtn').addEventListener('click', ()=>{
     const data = collectAllData();
     const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json;charset=utf-8'});
-    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='labels.json';
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='./labels.json';
     document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
     alert('labels.json скачан.');
   });
@@ -1455,7 +1455,7 @@
     }
     // Всегда пытаемся загрузить /labels.json при старте
     try{
-      const resp=await fetch('/labels.json',{cache:'no-store'});
+      const resp=await fetch('./labels.json',{cache:'no-store'});
       if(!resp.ok) throw new Error('not found');
       const data=await resp.json();
       const ok = applyAllData(data);
