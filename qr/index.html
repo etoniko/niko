@@ -270,14 +270,15 @@
     <h3>Своя раскладка (всё, что не адреса)</h3>
     <div id="labelContainer"></div>
     <div class="hint" style="text-align:center;">
-      ПКМ по этикетке — блоки: добавить/удалить/цвет/шрифт/фото.<br>
-      Тяните мышью, угол — размер. <b>Ctrl+V</b> — вставить фото. <b>Delete</b> — удалить фото.
+      ПКМ по этикетке — добавить элемент (ШК, QR, текст, имя, фото).<br>
+      Тяните мышью, угол — размер. Колёсико на фото — масштаб.<br>
+      <b>Ctrl+V</b> — вставить фото. <b>Del</b> — удалить активный элемент.
     </div>
     <button class="btn btn-primary btn-block" id="printLabelBtn">🖨 Печать этикетки</button>
   </div>
 </div>
 
-<!-- ==================== НАСТРОЙКИ (без размеров и цветов) ==================== -->
+<!-- ==================== НАСТРОЙКИ ==================== -->
 <div class="overlay" id="settingsModal">
   <div class="modal">
     <div class="modal-head">
@@ -294,7 +295,7 @@
       </div>
 
       <div class="section-label">Справочник адресов (адрес:код)</div>
-      <div class="hint">Формат: <code>Адрес:Код</code>, по одной в строке. Можно добавлять прямо с канваса через ПКМ.</div>
+      <div class="hint">Формат: <code>Адрес:Код</code>, по одной в строке.</div>
       <textarea id="cellsText" rows="6" placeholder="A1-01-02:000304&#10;B10-15:000288"></textarea>
       <div class="row">
         <button class="btn btn-ghost" id="cellsApply">Применить</button>
@@ -315,7 +316,6 @@
       </select>
 
       <div class="section-label">Один файл: labels.json</div>
-      <div class="hint">Скачивает <code>labels.json</code> со всеми позициями, адресами и раскладками. При открытии через <code>file://</code> автозагрузка запрещена (CORS) — используйте кнопку ниже.</div>
       <div class="row">
         <button class="btn btn-primary" id="saveAllBtn">💾 Скачать labels.json</button>
         <button class="btn btn-ghost" id="loadJsonBtn">⬆ Загрузить labels.json</button>
@@ -393,43 +393,96 @@
     r.readAsText(f,'utf-8'); e.target.value='';
   });
 
-  /* ===================== БАЗОВЫЙ ШАБЛОН БЛОКОВ ===================== */
-  // Всё в процентах от внутренней области этикетки.
-  // fontScale — множитель размера шрифта относительно высоты блока (0..1)
-  const EMPTY_BLOCKS = {
-    barcode: { x:5, y:5,  w:90, h:35, showValue:false },
-    qr     : { x:5, y:5,  w:40, h:40 },
-    text   : { x:5, y:42, w:90, h:12, fontScale:0.9, color:'#000000', bg:null },
-    name   : { x:5, y:80, w:90, h:16, fontScale:0.9, color:'#000000', bg:null }
-  };
-  const EMPTY_POSITION = {
-    id: null, name: '',
-    labelW:58, labelH:40, padding:2,
+  /* ===================== НОВАЯ МОДЕЛЬ: elements =====================
+     position = {
+       id, name, labelW, labelH, padding, labelBg,
+       format, // формат ШК (для адресного режима)
+       elements: [
+         { id, type:'barcode'|'qr'|'text'|'name'|'photo',
+           role?: 'code'|'name',   // для адресного режима: куда подставлять
+           x,y,w,h,                // проценты
+           fontScale, color, bg,   // для text/name
+           text,                   // для 'text' в custom-режиме (статичный/редактируемый)
+           dataURL,                // для photo
+         }, ...
+       ]
+     }
+     Для совместимости со старыми сохранениями делаем миграцию blocks/visible → elements.
+  */
+
+  // ---------- Миграция старого формата ----------
+  function migratePosition(p){
+    if(!p) return p;
+    if(Array.isArray(p.elements)) return p;
+
+    // старый формат: visible + blocks + photos
+    const vis = p.visible || {barcode:true,text:true,name:true,qr:false};
+    const blocks = p.blocks || {};
+    const photos = p.photos || [];
+    const elements = [];
+
+    const DEF = {
+      barcode:{x:5,y:5,w:90,h:35},
+      qr:{x:5,y:5,w:40,h:40},
+      text:{x:5,y:42,w:90,h:12,fontScale:0.9,color:'#000000',bg:null},
+      name:{x:5,y:80,w:90,h:16,fontScale:0.9,color:'#000000',bg:null}
+    };
+
+    if(vis.barcode) {
+      const b = Object.assign({}, DEF.barcode, blocks.barcode||{});
+      elements.push({ id:uid(), type:'barcode', role:'code', x:b.x,y:b.y,w:b.w,h:b.h });
+    }
+    if(vis.qr) {
+      const b = Object.assign({}, DEF.qr, blocks.qr||{});
+      elements.push({ id:uid(), type:'qr', role:'code', x:b.x,y:b.y,w:b.w,h:b.h });
+    }
+    if(vis.text) {
+      const b = Object.assign({}, DEF.text, blocks.text||{});
+      elements.push({ id:uid(), type:'text', role:'code', x:b.x,y:b.y,w:b.w,h:b.h,
+        fontScale: b.fontScale, color:b.color||'#000000', bg:b.bg||null });
+    }
+    if(vis.name) {
+      const b = Object.assign({}, DEF.name, blocks.name||{});
+      elements.push({ id:uid(), type:'name', role:'name', x:b.x,y:b.y,w:b.w,h:b.h,
+        fontScale: b.fontScale, color:b.color||'#000000', bg:b.bg||null });
+    }
+    photos.forEach(ph=>{
+      elements.push({ id: ph.id||uid(), type:'photo', x:ph.block.x, y:ph.block.y,
+        w:ph.block.w, h:ph.block.h, dataURL: ph.dataURL });
+    });
+
+    p.elements = elements;
+    delete p.visible; delete p.blocks; delete p.photos;
+    return p;
+  }
+
+  const DEFAULT_ELEMENTS = () => ([
+    { id:uid(), type:'barcode', role:'code', x:5,y:5,w:90,h:35 },
+    { id:uid(), type:'text',    role:'code', x:5,y:42,w:90,h:12, fontScale:0.9, color:'#000000', bg:null },
+    { id:uid(), type:'name',    role:'name', x:5,y:80,w:90,h:16, fontScale:0.9, color:'#000000', bg:null }
+  ]);
+
+  const makeEmpty = () => ({
+    id: uid(), name: '',
+    labelW:58, labelH:40, padding:2, labelBg:'#ffffff',
     format:'CODE128',
-    labelBg:'#ffffff',
-    visible:{barcode:true,text:true,name:true,qr:false},
-    blocks: JSON.parse(JSON.stringify(EMPTY_BLOCKS)),
-    photos: []
-  };
-  const makeEmpty = () => { const p = JSON.parse(JSON.stringify(EMPTY_POSITION)); p.id = uid(); return p; };
-  const needsName = p => !p || !p.name;
+    elements: DEFAULT_ELEMENTS()
+  });
 
   /* ===================== ПОЗИЦИИ ===================== */
   let positions = getJSON('label_positions', null);
   if(!Array.isArray(positions) || !positions.length) positions = [ makeEmpty() ];
-  positions.forEach(p=>{
+  positions = positions.map(p=>{
     if(!p.id) p.id = uid();
-    if(!p.visible) p.visible={barcode:true,text:true,name:true,qr:false};
-    if(!p.photos) p.photos=[];
-    if(!p.blocks) p.blocks=JSON.parse(JSON.stringify(EMPTY_BLOCKS));
-    ['barcode','qr','text','name'].forEach(k=>{
-      if(!p.blocks[k]) p.blocks[k]=JSON.parse(JSON.stringify(EMPTY_BLOCKS[k]));
-    });
     if(!p.labelBg) p.labelBg='#ffffff';
     if(!p.labelW) p.labelW=58;
     if(!p.labelH) p.labelH=40;
     if(typeof p.padding!=='number') p.padding=2;
     if(typeof p.name!=='string') p.name='';
+    if(!p.format) p.format='CODE128';
+    p = migratePosition(p);
+    if(!Array.isArray(p.elements)) p.elements = DEFAULT_ELEMENTS();
+    return p;
   });
 
   let activeId = getCookie('label_active_id') || positions[0].id;
@@ -467,12 +520,7 @@
     }catch(e){ el.textContent='QR ошибка'; }
   }
 
-  /* ===================== ОБЩИЙ РЕНДЕР ЭТИКЕТКИ =====================
-     Используется и в адресном режиме, и в «своей раскладке».
-     data = { code, name }  — то, что вставляется в text/name/barcode/qr.
-     position = объект позиции с blocks/photos/visible/labelW/labelH/padding/labelBg/format
-     opts.onChange — вызывается после drag/resize (для сохранения).
-  */
+  /* ===================== РЕНДЕР ЭТИКЕТКИ ===================== */
   function renderLabel(position, data, opts){
     opts = opts || {};
     const W = position.labelW || 58;
@@ -493,106 +541,99 @@
     inner.style.right=padPx+'px'; inner.style.bottom=padPx+'px';
     labelEl.appendChild(inner);
 
-    const blocks = position.blocks;
-    const vis = position.visible;
-    const photos = position.photos || [];
+    const elements = position.elements || [];
     const code = data.code || '';
     const name = data.name || '';
+    const mode = opts.mode || 'address'; // 'address' | 'custom'
 
-    const any = vis.barcode||vis.text||vis.name||vis.qr||photos.length;
-    if(!any){
+    if(!elements.length){
       const h=document.createElement('div'); h.className='hint';
-      h.textContent='ПКМ → добавить элемент';
+      h.textContent = mode==='custom' ? 'ПКМ → добавить элемент' : 'ПКМ → добавить элемент';
       labelEl.appendChild(h);
     }
 
-    // barcode
-    if(vis.barcode){
-      const bc=document.createElement('div'); bc.className='draggable'; bc.dataset.key='barcode';
-      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); bc.appendChild(svg);
-      const h=document.createElement('div'); h.className='handle'; bc.appendChild(h);
-      try{
-        JsBarcode(svg, code, {
-          format: position.format || 'CODE128',
-          width:1.4, height:60, displayValue:false, margin:0,
-          background:'transparent', lineColor:'#000'
-        });
-        svg.removeAttribute('width'); svg.removeAttribute('height');
-        svg.setAttribute('preserveAspectRatio','none');
-      }catch(e){ bc.textContent='Ошибка ШК'; }
-      inner.appendChild(bc);
-    }
-    // qr
-    if(vis.qr){
-      const q=document.createElement('div'); q.className='draggable'; q.dataset.key='qr';
-      const box=document.createElement('div'); box.style.width='100%'; box.style.height='100%';
-      q.appendChild(box);
-      renderQR(box, code);
-      const h=document.createElement('div'); h.className='handle'; q.appendChild(h);
-      inner.appendChild(q);
-    }
-    // text (номер/код)
-    if(vis.text){
-      const tx=document.createElement('div'); tx.className='draggable'; tx.dataset.key='text';
-      const t=document.createElement('div'); t.className='text'; t.textContent=code;
-      tx.appendChild(t);
-      const h=document.createElement('div'); h.className='handle'; tx.appendChild(h);
-      inner.appendChild(tx);
-    }
-    // name (адрес)
-    if(vis.name){
-      const nm=document.createElement('div'); nm.className='draggable'; nm.dataset.key='name';
-      const t=document.createElement('div'); t.className='text'; t.style.fontWeight='700';
-      t.textContent=name;
-      nm.appendChild(t);
-      const h=document.createElement('div'); h.className='handle'; nm.appendChild(h);
-      inner.appendChild(nm);
-    }
-    // photos
-    photos.forEach(ph => {
-      const pe=document.createElement('div');
-      pe.className='draggable photo';
-      pe.dataset.photo=ph.id;
-      const im=document.createElement('img'); im.src=ph.dataURL; im.draggable=false;
-      pe.appendChild(im);
-      const h=document.createElement('div'); h.className='handle'; pe.appendChild(h);
-      inner.appendChild(pe);
-    });
+    // Рендер каждого элемента
+    elements.forEach(elData=>{
+      const el = document.createElement('div');
+      el.className='draggable';
+      el.dataset.id = elData.id;
+      el.dataset.type = elData.type;
 
-    // раскладка блоков
-    inner.querySelectorAll('.draggable').forEach(el=>{
-      if(el.dataset.photo){
-        const ph = photos.find(p=>p.id===el.dataset.photo);
-        if(!ph) return;
-        const b=ph.block;
-        el.style.left=b.x+'%'; el.style.top=b.y+'%';
-        el.style.width=b.w+'%'; el.style.height=b.h+'%';
-        return;
+      if(elData.type==='barcode'){
+        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+        el.appendChild(svg);
+        try{
+          JsBarcode(svg, code, {
+            format: position.format || 'CODE128',
+            width:1.4, height:60, displayValue:false, margin:0,
+            background:'transparent', lineColor:'#000'
+          });
+          svg.removeAttribute('width'); svg.removeAttribute('height');
+          svg.setAttribute('preserveAspectRatio','none');
+        }catch(e){ el.textContent='Ошибка ШК'; }
       }
-      const key=el.dataset.key;
-      const b=blocks[key]||EMPTY_BLOCKS[key];
-      el.style.left=b.x+'%'; el.style.top=b.y+'%';
-      el.style.width=b.w+'%'; el.style.height=b.h+'%';
-      const t=el.querySelector('.text');
+      else if(elData.type==='qr'){
+        const box=document.createElement('div');
+        box.style.width='100%'; box.style.height='100%';
+        el.appendChild(box);
+        renderQR(box, code);
+      }
+      else if(elData.type==='text'){
+        const t=document.createElement('div'); t.className='text';
+        t.textContent = (mode==='custom') ? (elData.text || 'Текст') : code;
+        el.appendChild(t);
+      }
+      else if(elData.type==='name'){
+        const t=document.createElement('div'); t.className='text'; t.style.fontWeight='700';
+        t.textContent = (mode==='custom') ? (elData.text || 'Имя') : name;
+        el.appendChild(t);
+      }
+      else if(elData.type==='photo'){
+        const im=document.createElement('img'); im.src=elData.dataURL; im.draggable=false;
+        el.appendChild(im);
+      }
+
+      const h=document.createElement('div'); h.className='handle'; el.appendChild(h);
+      inner.appendChild(el);
+
+      // позиционирование
+      el.style.left = elData.x+'%';
+      el.style.top  = elData.y+'%';
+      el.style.width  = elData.w+'%';
+      el.style.height = elData.h+'%';
+
+      // текстовые стили
+      const t = el.querySelector('.text');
       if(t){
-        // Шрифт масштабируется по высоте блока
-        const scale = (typeof b.fontScale==='number') ? b.fontScale : 0.9;
-        const fontPx = Math.max(4, hPx * (b.h/100) * scale);
+        const scale = (typeof elData.fontScale==='number') ? elData.fontScale : 0.9;
+        const fontPx = Math.max(4, hPx * (elData.h/100) * scale);
         t.style.fontSize = fontPx+'px';
-        t.style.color = b.color || '#000000';
-        t.style.background = b.bg || 'transparent';
-        if(isWhite(b.color) || (b.bg && isWhite(b.bg))) t.classList.add('is-white');
+        t.style.color = elData.color || '#000000';
+        t.style.background = elData.bg || 'transparent';
+        if(isWhite(elData.color) || (elData.bg && isWhite(elData.bg))) t.classList.add('is-white');
         else t.classList.remove('is-white');
       }
+
+      // фото: пометка
+      if(elData.type==='photo') el.classList.add('photo');
+
+      // двойной клик по тексту — редактирование в custom-режиме
+      if(mode==='custom' && (elData.type==='text' || elData.type==='name')){
+        el.addEventListener('dblclick', e=>{
+          e.stopPropagation();
+          const cur = elData.text || '';
+          const v = prompt('Текст:', cur);
+          if(v===null) return;
+          elData.text = v;
+          if(opts.onChange) opts.onChange(position);
+          else commit(position);
+        });
+      }
     });
 
-    // Восстановление активного элемента (если был)
-    if(opts.activeKey){
-      const el=inner.querySelector('.draggable[data-key="'+opts.activeKey+'"]');
-      if(el) el.classList.add('active');
-    }
-    if(opts.activePhotoId){
-      const el=inner.querySelector('.draggable[data-photo="'+opts.activePhotoId+'"]');
+    // активный элемент
+    if(opts.activeId){
+      const el = inner.querySelector('.draggable[data-id="'+opts.activeId+'"]');
       if(el) el.classList.add('active');
     }
 
@@ -622,11 +663,12 @@
       });
     });
   }
+  function findElement(position, id){
+    return (position.elements||[]).find(e=>e.id===id);
+  }
   function startDrag(e, el, inner, labelEl, position, opts){
     e.preventDefault();
-    const isPhoto = !!el.dataset.photo;
-    const key = isPhoto ? null : el.dataset.key;
-    const b = isPhoto ? position.photos.find(p=>p.id===el.dataset.photo).block : position.blocks[key];
+    const b = findElement(position, el.dataset.id);
     if(!b) return;
     const rect = labelEl.getBoundingClientRect();
     const sx=e.clientX, sy=e.clientY, l0=b.x, t0=b.y;
@@ -650,46 +692,27 @@
   }
   function startResize(e, el, inner, labelEl, position, opts){
     e.preventDefault(); e.stopPropagation();
-    const isPhoto = !!el.dataset.photo;
-    const key = isPhoto ? null : el.dataset.key;
-    const b = isPhoto ? position.photos.find(p=>p.id===el.dataset.photo).block : position.blocks[key];
+    const b = findElement(position, el.dataset.id);
     if(!b) return;
     const rect = labelEl.getBoundingClientRect();
-
-    if(isPhoto){
-      const sx=e.clientX, sy=e.clientY;
-      const w0=b.w, h0=b.h;
-      const ratio = h0 / w0;
-      try{ el.setPointerCapture(e.pointerId); }catch(_){}
-      const move=ev=>{
-        const dx=(ev.clientX - sx) / rect.width * 100;
-        const dy=(ev.clientY - sy) / rect.height * 100;
+    const sx=e.clientX, sy=e.clientY, w0=b.w, h0=b.h;
+    const isPhoto = b.type==='photo';
+    const ratio = h0 / w0;
+    try{ el.setPointerCapture(e.pointerId); }catch(_){}
+    const move=ev=>{
+      const dx=(ev.clientX - sx) / rect.width * 100;
+      const dy=(ev.clientY - sy) / rect.height * 100;
+      if(isPhoto){
         const delta = (dx + dy) / 2;
         let nw = clamp(w0 + delta, 3, 100 - b.x);
         let nh = nw * ratio;
         if(b.y + nh > 100){ nh = 100 - b.y; nw = nh / ratio; }
         b.w = nw; b.h = nh;
-        el.style.width=b.w+'%'; el.style.height=b.h+'%';
-      };
-      const up=()=>{
-        window.removeEventListener('pointermove',move);
-        window.removeEventListener('pointerup',up);
-        window.removeEventListener('pointercancel',up);
-        if(opts.onChange) opts.onChange(position);
-      };
-      window.addEventListener('pointermove',move);
-      window.addEventListener('pointerup',up);
-      window.addEventListener('pointercancel',up);
-      return;
-    }
-
-    const sx=e.clientX, sy=e.clientY, w0=b.w, h0=b.h;
-    try{ el.setPointerCapture(e.pointerId); }catch(_){}
-    const move=ev=>{
-      b.w=clamp(w0+(ev.clientX-sx)/rect.width*100, 5, 100-b.x);
-      b.h=clamp(h0+(ev.clientY-sy)/rect.height*100, 5, 100-b.y);
+      } else {
+        b.w = clamp(w0 + dx, 5, 100 - b.x);
+        b.h = clamp(h0 + dy, 5, 100 - b.y);
+      }
       el.style.width=b.w+'%'; el.style.height=b.h+'%';
-      // пересчёт шрифта на лету
       const t=el.querySelector('.text');
       if(t){
         const scale=(typeof b.fontScale==='number')?b.fontScale:0.9;
@@ -709,12 +732,11 @@
 
   /* ===================== КОЛЕСО ФОТО ===================== */
   function attachWheelZoom(inner, position, opts){
-    inner.querySelectorAll('.draggable[data-photo]').forEach(el=>{
+    inner.querySelectorAll('.draggable[data-type="photo"]').forEach(el=>{
       el.addEventListener('wheel', e=>{
         e.preventDefault();
-        const ph = position.photos.find(p=>p.id===el.dataset.photo);
-        if(!ph) return;
-        const b = ph.block;
+        const b = findElement(position, el.dataset.id);
+        if(!b) return;
         const rect = inner.getBoundingClientRect();
         const step = e.shiftKey ? 0.10 : 0.02;
         const dir = e.deltaY < 0 ? 1 : -1;
@@ -739,7 +761,7 @@
   }
 
   /* ===================== КОНТЕКСТНОЕ МЕНЮ ===================== */
-  const BLOCK_LABELS={barcode:'Штрихкод', qr:'QR-код', text:'Номер (код)', name:'Адрес'};
+  const TYPE_LABELS={barcode:'Штрихкод', qr:'QR-код', text:'Текст', name:'Имя', photo:'Фото'};
   const ctxMenu=$('ctxMenu');
   function hideCtx(){ ctxMenu.classList.remove('show'); }
   function showCtx(x,y,html){
@@ -757,205 +779,234 @@
   }
   function buildEmptyMenu(){
     let html='<div class="title">Добавить на этикетку</div>';
-    ['barcode','qr','text','name'].forEach(k=>{
-      const has=false; // проверим по текущей позиции через замыкание ниже — передаём visible в attachCtx
-    });
-    // visible передаётся через globalCtxVisible
-    ['barcode','qr','text','name'].forEach(k=>{
-      const has=!!globalCtxVisible[k];
-      html+='<div class="item'+(has?' disabled':'')+'" data-add="'+k+'">'
-          +(has?'✓ ':'+ ')+BLOCK_LABELS[k]+'</div>';
-    });
-    html+='<div class="sep"></div><div class="item" data-add-photo="1">🖼 Фото из буфера</div>';
-    html+='<div class="sep"></div><div class="item" data-add-cell="1">➕ Добавить адрес в справочник</div>';
+    html+='<div class="item" data-add-type="barcode">＋ Штрихкод</div>';
+    html+='<div class="item" data-add-type="qr">＋ QR-код</div>';
+    html+='<div class="item" data-add-type="text">＋ Текст</div>';
+    html+='<div class="item" data-add-type="name">＋ Имя</div>';
+    html+='<div class="sep"></div>';
+    html+='<div class="item" data-add-photo="1">🖼 Фото из буфера</div>';
+    html+='<div class="sep"></div>';
+    html+='<div class="item" data-add-cell="1">➕ Добавить адрес в справочник</div>';
     return html;
   }
-  function buildItemMenu(k, position){
-    if(k && k.startsWith('photo:')){
-      const id = k.split(':')[1];
-      return ''+
-        '<div class="title">Фото</div>'+
-        '<div class="item" data-photo-size="'+id+'" data-dir="up"   data-step="10">＋10%</div>'+
-        '<div class="item" data-photo-size="'+id+'" data-dir="up"   data-step="50">＋50%</div>'+
-        '<div class="item" data-photo-size="'+id+'" data-dir="down" data-step="10">−10%</div>'+
-        '<div class="item" data-photo-size="'+id+'" data-dir="down" data-step="50">−50%</div>'+
-        '<div class="sep"></div>'+
-        '<div class="item" data-photo-center="'+id+'">По центру</div>'+
-        '<div class="sep"></div>'+
-        '<div class="item" data-del-photo="'+id+'">🗑 Удалить фото</div>';
-    }
-    const b = position.blocks[k] || EMPTY_BLOCKS[k] || {};
-    let html = '<div class="title">'+BLOCK_LABELS[k]+'</div>';
-
-    if(k==='text' || k==='name'){
-      const cur = b.color || '#000000';
-      const bgCur = b.bg || '';
-      html += '<div class="item" data-set-color="'+k+'">🎨 Цвет текста… <span style="margin-left:auto;width:14px;height:14px;border-radius:4px;border:1px solid #ccc;display:inline-block;background:'+cur+'"></span></div>';
-      html += colorSwatches('set-color-'+k, cur);
+  function buildItemMenu(elData, position, mode){
+    const id = elData.id;
+    let html = '<div class="title">'+ (TYPE_LABELS[elData.type]||'Элемент') +'</div>';
+    if(elData.type==='photo'){
+      html += '<div class="item" data-size="'+id+'" data-dir="up"   data-step="10">＋10%</div>';
+      html += '<div class="item" data-size="'+id+'" data-dir="up"   data-step="50">＋50%</div>';
+      html += '<div class="item" data-size="'+id+'" data-dir="down" data-step="10">−10%</div>';
+      html += '<div class="item" data-size="'+id+'" data-dir="down" data-step="50">−50%</div>';
       html += '<div class="sep"></div>';
-      html += '<div class="item" data-set-bg="'+k+'">🖍 Фон текста… <span style="margin-left:auto;width:14px;height:14px;border-radius:4px;border:1px solid #ccc;display:inline-block;background:'+(bgCur||'transparent')+'"></span></div>';
-      html += colorSwatches('set-bg-'+k, bgCur);
-      html += '<div class="item" data-clear-bg="'+k+'">✖ Убрать фон</div>';
-      html += '<div class="sep"></div>';
-      const fs = Math.round((b.fontScale!=null?b.fontScale:0.9)*100);
-      html += '<div class="item" data-font="'+k+'" data-dir="up">🔠 Шрифт + ('+fs+'%)</div>';
-      html += '<div class="item" data-font="'+k+'" data-dir="down">🔡 Шрифт −</div>';
+      html += '<div class="item" data-center="'+id+'">По центру</div>';
       html += '<div class="sep"></div>';
     }
-    if(k==='barcode'){
-      html += '<div class="item" data-set-color="'+k+'">🎨 Цвет полос… (только чёрный)</div>';
+    if(elData.type==='text' || elData.type==='name'){
+      if(mode==='custom'){
+        html += '<div class="item" data-edit-text="'+id+'">✎ Редактировать текст…</div>';
+        html += '<div class="sep"></div>';
+      }
+      const cur = elData.color || '#000000';
+      const bgCur = elData.bg || '';
+      html += '<div class="item" data-set-color="'+id+'">🎨 Цвет текста… <span style="margin-left:auto;width:14px;height:14px;border-radius:4px;border:1px solid #ccc;display:inline-block;background:'+cur+'"></span></div>';
+      html += colorSwatches('set-color-'+id, cur);
+      html += '<div class="sep"></div>';
+      html += '<div class="item" data-set-bg="'+id+'">🖍 Фон текста… <span style="margin-left:auto;width:14px;height:14px;border-radius:4px;border:1px solid #ccc;display:inline-block;background:'+(bgCur||'transparent')+'"></span></div>';
+      html += colorSwatches('set-bg-'+id, bgCur);
+      html += '<div class="item" data-clear-bg="'+id+'">✖ Убрать фон</div>';
+      html += '<div class="sep"></div>';
+      const fs = Math.round((elData.fontScale!=null?elData.fontScale:0.9)*100);
+      html += '<div class="item" data-font="'+id+'" data-dir="up">🔠 Шрифт + ('+fs+'%)</div>';
+      html += '<div class="item" data-font="'+id+'" data-dir="down">🔡 Шрифт −</div>';
       html += '<div class="sep"></div>';
     }
-    html += '<div class="item" data-reset-block="'+k+'">↺ Сбросить блок</div>';
-    html += '<div class="item" data-del="'+k+'">🗑 Удалить</div>';
+    if(elData.type==='barcode' || elData.type==='qr'){
+      html += '<div class="item disabled">Цвет: чёрный</div>';
+      html += '<div class="sep"></div>';
+    }
+    html += '<div class="item" data-del="'+id+'">🗑 Удалить элемент</div>';
     return html;
   }
 
-  let globalCtxVisible = {barcode:true,text:true,name:true,qr:false};
   let globalCtxPosition = null;
+  let globalCtxMode = 'address';
 
   function attachCtx(inner, labelEl, position, data, opts){
     labelEl.addEventListener('contextmenu', e=>{
       e.preventDefault();
-      globalCtxVisible = position.visible;
       globalCtxPosition = position;
+      globalCtxMode = opts.mode || 'address';
       const itemEl=e.target.closest('.draggable');
       if(itemEl){
-        const k = itemEl.dataset.photo ? ('photo:'+itemEl.dataset.photo) : itemEl.dataset.key;
-        showCtx(e.clientX,e.clientY, buildItemMenu(k, position));
+        const elData = findElement(position, itemEl.dataset.id);
+        if(elData) showCtx(e.clientX,e.clientY, buildItemMenu(elData, position, globalCtxMode));
       } else {
         showCtx(e.clientX,e.clientY, buildEmptyMenu());
       }
     });
   }
 
+  function commitElementChange(position){
+    if(mode === 'address') renderAddressCanvas();
+    else if(mode === 'custom') renderCustomCanvas();
+    persistPositions();
+  }
+
   ctxMenu.addEventListener('click', e=>{
     const pos = globalCtxPosition;
     if(!pos) return;
-    const add=e.target.closest('[data-add]');
+
+    const addType=e.target.closest('[data-add-type]');
     const addPhoto=e.target.closest('[data-add-photo]');
     const addCell=e.target.closest('[data-add-cell]');
     const del=e.target.closest('[data-del]');
-    const delPhoto=e.target.closest('[data-del-photo]');
-    const sizeBtn=e.target.closest('[data-photo-size]');
-    const centerBtn=e.target.closest('[data-photo-center]');
+    const editText=e.target.closest('[data-edit-text]');
+    const sizeBtn=e.target.closest('[data-size]');
+    const centerBtn=e.target.closest('[data-center]');
     const setColor=e.target.closest('[data-set-color]');
     const setBg=e.target.closest('[data-set-bg]');
     const clearBg=e.target.closest('[data-clear-bg]');
     const fontBtn=e.target.closest('[data-font]');
-    const resetBlock=e.target.closest('[data-reset-block]');
-    const setColorSwatch=e.target.closest('[data-set-color-text],[data-set-color-name]');
-    const setBgSwatch=e.target.closest('[data-set-bg-text],[data-set-bg-name]');
+    const colorSw=e.target.closest('.swatch');
 
-    if(add){
-      if(add.classList.contains('disabled')){ hideCtx(); return; }
-      pos.visible[add.dataset.add]=true; commit(pos); hideCtx();
+    // свайпы цветов (data-set-color-<id>)
+    if(colorSw){
+      const attrs = colorSw.attributes;
+      for(const a of attrs){
+        if(a.name.startsWith('data-set-color-')){
+          const id = a.name.slice('data-set-color-'.length);
+          const el = findElement(pos, id);
+          if(el){ el.color = a.value; commitElementChange(pos); }
+          hideCtx(); return;
+        }
+        if(a.name.startsWith('data-set-bg-')){
+          const id = a.name.slice('data-set-bg-'.length);
+          const el = findElement(pos, id);
+          if(el){ el.bg = a.value; commitElementChange(pos); }
+          hideCtx(); return;
+        }
+      }
+    }
+
+    if(addType){
+      const type = addType.dataset.addType;
+      const def = {
+        barcode:{x:5,y:5,w:90,h:35, role:'code'},
+        qr:{x:5,y:5,w:40,h:40, role:'code'},
+        text:{x:5,y:42,w:90,h:12, fontScale:0.9, color:'#000000', bg:null, role:'code', text:''},
+        name:{x:5,y:80,w:90,h:16, fontScale:0.9, color:'#000000', bg:null, role:'name', text:''}
+      }[type];
+      if(!def){ hideCtx(); return; }
+      const n = pos.elements.length;
+      const el = Object.assign({ id:uid(), type }, def);
+      // сдвиг, чтобы не легли ровно друг на друга
+      el.x = clamp(def.x + (n*3)%30, 0, 100-def.w);
+      el.y = clamp(def.y + (n*3)%30, 0, 100-def.h);
+      pos.elements.push(el);
+      commitElementChange(pos);
+      hideCtx();
     }
     else if(addPhoto){ requestPastePhoto(); hideCtx(); }
     else if(addCell){
-      // добавить адрес в справочник через ПКМ
-      const name = prompt('Адрес (название):', data.name || '');
-      if(name===null) { hideCtx(); return; }
-      const code = prompt('Код (ШК):', data.code || '');
-      if(code===null) { hideCtx(); return; }
+      const name = prompt('Адрес (название):', '');
+      if(name===null){ hideCtx(); return; }
+      const code = prompt('Код (ШК):', '');
+      if(code===null){ hideCtx(); return; }
       if(name.trim() && code.trim()){ addCellFromCanvas(name.trim(), code.trim()); }
       hideCtx();
     }
-    else if(del){ pos.visible[del.dataset.del]=false; commit(pos); hideCtx(); }
-    else if(delPhoto){
-      pos.photos = pos.photos.filter(p=>p.id!==delPhoto.dataset.delPhoto);
-      commit(pos); hideCtx();
+    else if(del){
+      pos.elements = pos.elements.filter(el=>el.id!==del.dataset.del);
+      commitElementChange(pos); hideCtx();
+    }
+    else if(editText){
+      const el = findElement(pos, editText.dataset.editText);
+      if(el){
+        const v = prompt('Текст:', el.text || '');
+        if(v!==null){ el.text = v; commitElementChange(pos); }
+      }
+      hideCtx();
     }
     else if(sizeBtn){
-      const ph = pos.photos.find(p=>p.id===sizeBtn.dataset.photoSize);
-      if(ph){
+      const el = findElement(pos, sizeBtn.dataset.size);
+      if(el){
         const step = parseFloat(sizeBtn.dataset.step)/100;
         const dir = sizeBtn.dataset.dir === 'up' ? 1 : -1;
-        const b = ph.block;
         const scale = 1 + step*dir;
-        let nw = clamp(b.w * scale, 3, 100 - b.x);
-        let nh = b.h * (nw / b.w);
-        if(b.y + nh > 100){ nh = 100 - b.y; nw = b.w * (nh / b.h); }
-        b.w = nw; b.h = nh;
-        commit(pos);
+        let nw = clamp(el.w * scale, 3, 100 - el.x);
+        let nh = el.h * (nw / el.w);
+        if(el.y + nh > 100){ nh = 100 - el.y; nw = el.w * (nh / el.h); }
+        el.w = nw; el.h = nh;
+        commitElementChange(pos);
       }
       hideCtx();
     }
     else if(centerBtn){
-      const ph = pos.photos.find(p=>p.id===centerBtn.dataset.photoCenter);
-      if(ph){
-        const b = ph.block;
-        b.x = clamp((100 - b.w)/2, 0, 100-b.w);
-        b.y = clamp((100 - b.h)/2, 0, 100-b.h);
-        commit(pos);
+      const el = findElement(pos, centerBtn.dataset.center);
+      if(el){
+        el.x = clamp((100 - el.w)/2, 0, 100-el.w);
+        el.y = clamp((100 - el.h)/2, 0, 100-el.h);
+        commitElementChange(pos);
       }
       hideCtx();
     }
     else if(setColor){
-      const k = setColor.dataset.setColor;
-      if(k==='barcode'){ hideCtx(); return; }
-      const cur = pos.blocks[k].color || '#000000';
-      const tmp = document.createElement('input');
-      tmp.type='color'; tmp.value=cur;
-      tmp.style.position='fixed'; tmp.style.left='-9999px';
-      document.body.appendChild(tmp);
-      tmp.addEventListener('input', ()=>{ pos.blocks[k].color = tmp.value; commit(pos); });
-      tmp.addEventListener('change', ()=>{ commit(pos); tmp.remove(); });
-      tmp.click();
+      const el = findElement(pos, setColor.dataset.setColor);
+      if(el){
+        const tmp = document.createElement('input');
+        tmp.type='color'; tmp.value = el.color || '#000000';
+        tmp.style.position='fixed'; tmp.style.left='-9999px';
+        document.body.appendChild(tmp);
+        tmp.addEventListener('input', ()=>{ el.color = tmp.value; commitElementChange(pos); });
+        tmp.addEventListener('change', ()=>{ commitElementChange(pos); tmp.remove(); });
+        tmp.click();
+      }
       hideCtx();
-    }
-    else if(setColorSwatch){
-      const k = setColorSwatch.dataset.setColorText !== undefined ? 'text' : 'name';
-      const c = setColorSwatch.dataset.setColorText || setColorSwatch.dataset.setColorName;
-      pos.blocks[k].color = c; commit(pos); hideCtx();
     }
     else if(setBg){
-      const k = setBg.dataset.setBg;
-      const cur = pos.blocks[k].bg || '#ffffff';
-      const tmp = document.createElement('input');
-      tmp.type='color'; tmp.value=cur;
-      tmp.style.position='fixed'; tmp.style.left='-9999px';
-      document.body.appendChild(tmp);
-      tmp.addEventListener('input', ()=>{ pos.blocks[k].bg = tmp.value; commit(pos); });
-      tmp.addEventListener('change', ()=>{ commit(pos); tmp.remove(); });
-      tmp.click();
+      const el = findElement(pos, setBg.dataset.setBg);
+      if(el){
+        const tmp = document.createElement('input');
+        tmp.type='color'; tmp.value = el.bg || '#ffffff';
+        tmp.style.position='fixed'; tmp.style.left='-9999px';
+        document.body.appendChild(tmp);
+        tmp.addEventListener('input', ()=>{ el.bg = tmp.value; commitElementChange(pos); });
+        tmp.addEventListener('change', ()=>{ commitElementChange(pos); tmp.remove(); });
+        tmp.click();
+      }
       hideCtx();
     }
-    else if(setBgSwatch){
-      const k = setBgSwatch.dataset.setBgText !== undefined ? 'text' : 'name';
-      const c = setBgSwatch.dataset.setBgText || setBgSwatch.dataset.setBgName;
-      pos.blocks[k].bg = c; commit(pos); hideCtx();
-    }
     else if(clearBg){
-      const k = clearBg.dataset.clearBg;
-      pos.blocks[k].bg = null; commit(pos); hideCtx();
+      const el = findElement(pos, clearBg.dataset.clearBg);
+      if(el){ el.bg = null; commitElementChange(pos); }
+      hideCtx();
     }
     else if(fontBtn){
-      const k = fontBtn.dataset.font;
-      const dir = fontBtn.dataset.dir === 'up' ? 1 : -1;
-      const b = pos.blocks[k];
-      const cur = (typeof b.fontScale==='number')?b.fontScale:0.9;
-      b.fontScale = clamp(cur + dir*0.05, 0.2, 2.0);
-      commit(pos); hideCtx();
-    }
-    else if(resetBlock){
-      const k = resetBlock.dataset.resetBlock;
-      pos.blocks[k] = JSON.parse(JSON.stringify(EMPTY_BLOCKS[k] || pos.blocks[k]));
-      commit(pos); hideCtx();
+      const el = findElement(pos, fontBtn.dataset.font);
+      if(el){
+        const dir = fontBtn.dataset.dir === 'up' ? 1 : -1;
+        const cur = (typeof el.fontScale==='number') ? el.fontScale : 0.9;
+        el.fontScale = clamp(cur + dir*0.05, 0.2, 2.0);
+        commitElementChange(pos);
+      }
+      hideCtx();
     }
   });
   document.addEventListener('pointerdown', e=>{ if(!ctxMenu.contains(e.target)) hideCtx(); });
   window.addEventListener('blur', hideCtx);
 
   /* ===================== ВСТАВКА ФОТО ===================== */
+  let pasteTarget = null;
   function addPhotoFromDataURL(dataURL, position){
     const id = 'ph_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
-    const n = position.photos.length;
-    const block = { x: 5 + (n*4)%60, y: 5 + (n*4)%60, w: 50, h: 50 };
-    position.photos.push({ id, dataURL, block });
-    commit(position);
+    const n = position.elements.length;
+    position.elements.push({
+      id, type:'photo',
+      x: 5 + (n*4)%50, y: 5 + (n*4)%50, w: 50, h: 50,
+      dataURL
+    });
+    commitElementChange(position);
   }
-  let pasteTarget = null;
   function requestPastePhoto(){
     pasteTarget = globalCtxPosition;
     if(navigator.clipboard && navigator.clipboard.read){
@@ -1001,7 +1052,6 @@
     const idx = positions.findIndex(p=>p.id===position.id);
     if(idx !== -1) positions[idx] = position;
     persistPositions();
-    // перерисовать нужный канвас
     if(mode === 'address') renderAddressCanvas();
     else if(mode === 'custom') renderCustomCanvas();
   }
@@ -1014,21 +1064,19 @@
   const shkFormat = $('shkFormat');
   let currentShk = null;
   let batchItems = [];
-  let addressPosition = null; // единый шаблон адресной этикетки (позиция с name='__ADDRESS__')
+  let addressPosition = null;
 
-  // Найти/создать единый шаблон адресов
   function getAddressPosition(){
     let p = positions.find(x => x.name === '__ADDRESS__');
     if(!p){
       p = makeEmpty();
       p.name = '__ADDRESS__';
       p.labelW = 58; p.labelH = 30; p.padding = 2;
-      p.visible = {barcode:true,text:true,name:true,qr:false};
-      p.blocks = JSON.parse(JSON.stringify(EMPTY_BLOCKS));
-      // Для адреса чуть другие пропорции по умолчанию
-      p.blocks.barcode = {x:5, y:5, w:90, h:42};
-      p.blocks.text    = {x:5, y:50, w:90, h:10, fontScale:0.9, color:'#000000', bg:null};
-      p.blocks.name    = {x:5, y:63, w:90, h:30, fontScale:0.9, color:'#000000', bg:null};
+      p.elements = [
+        { id:uid(), type:'barcode', role:'code', x:5, y:5,  w:90, h:42 },
+        { id:uid(), type:'text',    role:'code', x:5, y:50, w:90, h:10, fontScale:0.9, color:'#000000', bg:null },
+        { id:uid(), type:'name',    role:'name', x:5, y:63, w:90, h:30, fontScale:0.9, color:'#000000', bg:null }
+      ];
       positions.push(p);
       persistPositions();
     }
@@ -1161,14 +1209,14 @@
   }
 
   function renderAddressCanvas(){
-    const activeKey = addrCanvas.querySelector('.draggable.active')?.dataset.key;
-    const activePhotoId = addrCanvas.querySelector('.draggable.active[data-photo]')?.dataset.photo;
+    const activeId = addrCanvas.querySelector('.draggable.active')?.dataset.id;
     addrCanvas.innerHTML = '';
     const data = currentShk
       ? { code: currentShk.code, name: currentShk.cell ? currentShk.cell.name : currentShk.code }
-      : { code: 'YS000000', name: 'A1-01-01' }; // демо-данные для настройки раскладки
+      : { code: 'YS000000', name: 'A1-01-01' };
     const node = renderLabel(addressPosition, data, {
-      activeKey, activePhotoId,
+      activeId,
+      mode:'address',
       onChange: (pos)=>{ addressPosition = pos; commit(pos); }
     });
     addrCanvas.appendChild(node);
@@ -1194,7 +1242,7 @@
   }
 
   function buildShkLabelNode(code, displayName){
-    return renderLabel(addressPosition, { code, name: displayName }, {});
+    return renderLabel(addressPosition, { code, name: displayName }, { mode:'address' });
   }
 
   function printBatch(){
@@ -1214,8 +1262,7 @@
   /* ===================== РЕЖИМ «СВОЯ РАСКЛАДКА» ===================== */
   const labelContainer = $('labelContainer');
   function renderCustomCanvas(){
-    const activeKey = labelContainer.querySelector('.draggable.active')?.dataset.key;
-    const activePhotoId = labelContainer.querySelector('.draggable.active[data-photo]')?.dataset.photo;
+    const activeId = labelContainer.querySelector('.draggable.active')?.dataset.id;
     labelContainer.innerHTML = '';
     const pos = getActive();
     if(needsName(pos)){
@@ -1223,17 +1270,14 @@
       hint.className = 'hint';
       hint.style.padding = '20px';
       hint.style.textAlign = 'center';
-      hint.textContent = 'Задайте имя позиции в настройках или через ПКМ по пустому месту → «Добавить адрес в справочник» создаст данные.';
+      hint.textContent = 'Задайте имя позиции в настройках.';
       labelContainer.appendChild(hint);
       return;
     }
-    // В «своей раскладке» данные — это имя позиции и её barcode/nameText
-    const data = {
-      code: pos.barcode || 'YS000000',
-      name: pos.nameText || pos.name || 'Позиция'
-    };
+    const data = { code: pos.barcode || 'YS000000', name: pos.nameText || pos.name || 'Позиция' };
     const node = renderLabel(pos, data, {
-      activeKey, activePhotoId,
+      activeId,
+      mode:'custom',
       onChange: (p)=>{
         const idx = positions.findIndex(x=>x.id===p.id);
         if(idx!==-1) positions[idx]=p;
@@ -1242,6 +1286,7 @@
     });
     labelContainer.appendChild(node);
   }
+  function needsName(p){ return !p || !p.name; }
 
   /* ===================== ПЕРЕКЛЮЧЕНИЕ РЕЖИМОВ ===================== */
   let mode = getCookie('label_mode') || 'address';
@@ -1269,16 +1314,16 @@
   $('resetBtn').addEventListener('click', ()=>{
     if(mode==='address'){
       if(!confirm('Сбросить раскладку адресной этикетки?')) return;
-      addressPosition.blocks = JSON.parse(JSON.stringify(EMPTY_BLOCKS));
-      addressPosition.photos = [];
-      addressPosition.visible = {barcode:true,text:true,name:true,qr:false};
+      addressPosition.elements = [
+        { id:uid(), type:'barcode', role:'code', x:5, y:5,  w:90, h:42 },
+        { id:uid(), type:'text',    role:'code', x:5, y:50, w:90, h:10, fontScale:0.9, color:'#000000', bg:null },
+        { id:uid(), type:'name',    role:'name', x:5, y:63, w:90, h:30, fontScale:0.9, color:'#000000', bg:null }
+      ];
       commit(addressPosition);
     } else {
       const cur = getActive();
       if(!confirm('Сбросить раскладку «'+(cur.name||'без имени')+'»?')) return;
-      cur.blocks = JSON.parse(JSON.stringify(EMPTY_BLOCKS));
-      cur.photos = [];
-      cur.visible = {barcode:true,text:true,name:true,qr:false};
+      cur.elements = DEFAULT_ELEMENTS();
       positions[positions.findIndex(p=>p.id===cur.id)] = cur;
       persistPositions();
       renderCustomCanvas();
@@ -1333,7 +1378,7 @@
     if(needsName(pos)){ alert('Сначала назовите позицию.'); return; }
     const data = { code: pos.barcode || 'YS000000', name: pos.nameText || pos.name || 'Позиция' };
     const printArea = $('printArea'); printArea.innerHTML='';
-    printArea.appendChild(renderLabel(pos, data, {}));
+    printArea.appendChild(renderLabel(pos, data, { mode:'custom' }));
     window.print();
   });
 
@@ -1380,7 +1425,7 @@
   /* ===================== labels.json ===================== */
   function collectAllData(){
     return {
-      version:17,
+      version:18,
       savedAt:new Date().toISOString(),
       positions, cells, activeId, mode,
       addressId: addressPosition.id,
@@ -1389,26 +1434,21 @@
   }
   function applyAllData(data){
     if(!data || !Array.isArray(data.positions) || !data.positions.length) return false;
-    positions = data.positions;
-    positions.forEach(p=>{
+    positions = data.positions.map(p=>{
       if(!p.id) p.id = uid();
-      if(!p.visible) p.visible={barcode:true,text:true,name:true,qr:false};
-      if(!p.photos) p.photos=[];
-      if(!p.blocks) p.blocks=JSON.parse(JSON.stringify(EMPTY_BLOCKS));
-      ['barcode','qr','text','name'].forEach(k=>{
-        if(!p.blocks[k]) p.blocks[k]=JSON.parse(JSON.stringify(EMPTY_BLOCKS[k]));
-        if(p.blocks[k] && p.blocks[k].fontScale===undefined && (k==='text'||k==='name')) p.blocks[k].fontScale=0.9;
-      });
       if(!p.labelBg) p.labelBg='#ffffff';
       if(!p.labelW) p.labelW=58;
       if(!p.labelH) p.labelH=40;
       if(typeof p.padding!=='number') p.padding=2;
       if(typeof p.name!=='string') p.name='';
+      if(!p.format) p.format='CODE128';
+      p = migratePosition(p);
+      if(!Array.isArray(p.elements)) p.elements = DEFAULT_ELEMENTS();
+      return p;
     });
     if(Array.isArray(data.cells)) cells = data.cells;
     if(data.activeId && positions.find(p=>p.id===data.activeId)) activeId = data.activeId;
     else activeId = positions[0].id;
-    // восстановить/создать шаблон адресов
     let ap = data.addressId ? positions.find(p=>p.id===data.addressId) : positions.find(p=>p.name==='__ADDRESS__');
     if(!ap){ ap = makeEmpty(); ap.name='__ADDRESS__'; positions.push(ap); }
     ap.name = '__ADDRESS__';
@@ -1453,7 +1493,6 @@
       setFileInfo('Открыто через file:// — автозагрузка labels.json недоступна. Загрузите вручную в настройках.', 'err');
       return false;
     }
-    // Всегда пытаемся загрузить /labels.json при старте
     try{
       const resp=await fetch('./labels.json',{cache:'no-store'});
       if(!resp.ok) throw new Error('not found');
@@ -1466,6 +1505,21 @@
       return false;
     }
   }
+
+  /* ===================== DEL — удалить активный элемент в custom ===================== */
+  document.addEventListener('keydown', e=>{
+    if(mode !== 'custom') return;
+    if(e.key !== 'Delete' && e.key !== 'Backspace') return;
+    const tag = (e.target.tagName||'').toLowerCase();
+    if(tag==='input' || tag==='textarea' || tag==='select') return;
+    const activeEl = labelContainer.querySelector('.draggable.active');
+    if(!activeEl) return;
+    e.preventDefault();
+    const pos = getActive();
+    pos.elements = pos.elements.filter(el=>el.id !== activeEl.dataset.id);
+    persistPositions();
+    renderCustomCanvas();
+  });
 
   /* ===================== СТАРТ ===================== */
   loadCellsToText();
