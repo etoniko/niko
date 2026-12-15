@@ -408,12 +408,7 @@
     r.readAsText(f,'utf-8'); e.target.value='';
   });
 
-  /* ===================== МОДЕЛЬ ELEMENTS =====================
-     position = { id, name, labelW, labelH, padding, labelBg, format,
-                  elements:[ {id,type,x,y,w,h,...}, ... ] }
-     type: barcode | qr | text | name | photo
-     role: code | name (для адресного режима)
-  */
+  /* ===================== МОДЕЛЬ ELEMENTS ===================== */
 
   function migratePosition(p){
     if(!p) return p;
@@ -559,11 +554,16 @@
       el.dataset.id = elData.id;
       el.dataset.type = elData.type;
 
+      // Определяем контент для ШК/QR: если у элемента задан свой content, используем его
+      const elementContent = (elData.content !== undefined && elData.content !== null && elData.content !== '')
+        ? elData.content
+        : code;
+
       if(elData.type==='barcode'){
         const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
         el.appendChild(svg);
         try{
-          JsBarcode(svg, code, {
+          JsBarcode(svg, elementContent, {
             format: position.format || 'CODE128',
             width:1.4, height:60, displayValue:false, margin:0,
             background:'transparent', lineColor:'#000'
@@ -576,7 +576,7 @@
         const box=document.createElement('div');
         box.style.width='100%'; box.style.height='100%';
         el.appendChild(box);
-        renderQR(box, code);
+        renderQR(box, elementContent);
       }
       else if(elData.type==='text'){
         const t=document.createElement('div'); t.className='text';
@@ -787,6 +787,17 @@
   function buildItemMenu(elData, position, mode){
     const id = elData.id;
     let html = '<div class="title">'+ (TYPE_LABELS[elData.type]||'Элемент') +'</div>';
+
+    // ---- НОВОЕ: редактирование содержимого для ШК и QR ----
+    if(elData.type==='barcode' || elData.type==='qr'){
+      const curContent = (elData.content !== undefined && elData.content !== null) ? elData.content : '';
+      html += '<div class="item" data-edit-content="'+id+'">✎ Изменить содержимое' + (curContent ? ': ' + esc(curContent.slice(0,20)) + (curContent.length>20?'…':'') : '') + '</div>';
+      if(elData.content !== undefined && elData.content !== null && elData.content !== ''){
+        html += '<div class="item" data-clear-content="'+id+'">✖ Сбросить (использовать код)</div>';
+      }
+      html += '<div class="sep"></div>';
+    }
+
     if(elData.type==='photo'){
       html += '<div class="item" data-size="'+id+'" data-dir="up"   data-step="10">＋10%</div>';
       html += '<div class="item" data-size="'+id+'" data-dir="up"   data-step="50">＋50%</div>';
@@ -856,6 +867,8 @@
     const addCell=e.target.closest('[data-add-cell]');
     const del=e.target.closest('[data-del]');
     const editText=e.target.closest('[data-edit-text]');
+    const editContent=e.target.closest('[data-edit-content]');
+    const clearContent=e.target.closest('[data-clear-content]');
     const sizeBtn=e.target.closest('[data-size]');
     const centerBtn=e.target.closest('[data-center]');
     const setColor=e.target.closest('[data-set-color]');
@@ -916,6 +929,31 @@
       if(el){
         const v = prompt('Текст:', el.text || '');
         if(v!==null){ el.text = v; commitElementChange(pos); }
+      }
+      hideCtx();
+    }
+    // ---- НОВОЕ: изменение содержимого ШК/QR ----
+    else if(editContent){
+      const el = findElement(pos, editContent.dataset.editContent);
+      if(el){
+        const cur = (el.content !== undefined && el.content !== null) ? el.content : '';
+        const v = prompt('Содержимое (оставьте пустым, чтобы использовать код):', cur);
+        if(v !== null){
+          if(v.trim() === '') {
+            el.content = undefined;
+          } else {
+            el.content = v;
+          }
+          commitElementChange(pos);
+        }
+      }
+      hideCtx();
+    }
+    else if(clearContent){
+      const el = findElement(pos, clearContent.dataset.clearContent);
+      if(el){
+        el.content = undefined;
+        commitElementChange(pos);
       }
       hideCtx();
     }
